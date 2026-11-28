@@ -1,0 +1,27 @@
+# Tiny CPU config used by the tests and for a quick sanity check before a GPU run.
+task: sn8
+run_name: smoke
+out_dir: runs_smoke
+data:
+  prepared_dir: data/prepared/sn8
+  train_aois: [Germany_Training_Public]
+  val_frac: 0.5
+  split_seed: 0
+  split_block: 1
+  crop: 256
+  samples_per_tile: 2
+model:
+  backbone: unet_small
+  pretrained: false
+  in_channels: 6
+  head_classes: [3, 3]
+  dropout: 0.2
+  width: 8
+train:
+  epochs: 2
+  batch_size: 2
+  lr: 1.0e-3
+  amp: false
+  num_workers: 0
+  class_weights: [[1.0, 2.0, 6.0], [1.0, 1.0, 4.0]]
+  select_metric: [0, 1]
