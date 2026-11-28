@@ -1,8 +1,9 @@
 data/
 runs/
 runs_smoke/
-preds/
 results/
+tools/
 __pycache__/
 *.pyc
 .pytest_cache/
+*.pt

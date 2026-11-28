@@ -1,36 +1,23 @@
-# Run guide (Colab)
+# Run guide: rented GPU
 
-## One-time setup (10 minutes)
-1. In Google Drive create a folder `cs399` and upload `cs399-flood-routing.zip` into it.
-2. Upload `notebooks/colab_train.ipynb` to Colab (File → Upload notebook).
-3. Runtime → Change runtime type → T4 GPU.
+## Machine
+* One NVIDIA GPU with 24 GB or more (e.g. RTX 4090, A10, L4, A5000). Mid and late fusion with
+  four ResNet-34 encoders use more memory; lower `train.batch_size` or use `model.encoder=resnet18`.
+* Disk: GEOID-Flood with the layers we use (S1 GRD, S2, DEM, label, cloud, validity) is a
+  large part of the 329 GB full set. Run `bash scripts/download_geoid.sh list` for the exact
+  size and get a volume about 1.5 times that. A persistent volume avoids downloading again.
+* Prices change; compare providers when you are ready to rent. Nothing in this repo needs a
+  paid account except the machine itself.
 
-## Order of runs
+## Order
+1. `git clone` the repo, `pip install -r requirements.txt`, `pytest -q tests`.
+2. `bash scripts/download_geoid.sh sample data` and `python -m floodseg.data.geoid --root data/geoid-flood --check`.
+   This is the first time the loader meets real files; fix anything here before the big download.
+3. Full download (`main`, `heldout`), Sen1Floods11 and its DEM, `--countries` for Vietnam.
+4. `scripts/compute_stats.py`, paste `s2_stats` into the config.
+5. Smoke run on the GPU, read secs/epoch, then `scripts/run_experiments.sh core`, `ensemble`,
+   `ablation`, `eval`. Use `tmux` so runs survive a closed laptop.
 
-| Step | Notebook cells | Time (rough estimate, T4) | Output on Drive |
-|---|---|---|---|
-| Smoke test | 1-4 | 25 min (mostly download + prepare) | nothing kept |
-| Baseline seed 0 | 5 | 2-4 h | `runs/sn8_unet_r34_seed0/` |
-| Ensemble seeds 1-4 | 6 | 2-4 h each | `runs/sn8_unet_r34_seed{1..4}/` |
-| Predict, calibrate, route | 7 | 30-60 min | `preds/`, `results/` |
-| Sentinel-1 model | 8 | 1-2 h | `runs/s1_unet_r34_seed0/` |
-| Vietnam scenes + roads | 8 | 10 min | `vietnam/` |
-
-Times are estimates from the model size and data volume, not measurements. After epoch 0 the
-training log prints seconds per epoch; multiply by 60 to see the real time and lower
-`train.epochs` with `--set train.epochs=40` if needed.
-
-## When Colab disconnects
-Re-run the cells from the top. Data is downloaded and prepared again, and training resumes
-from `last.pt` on Drive. Free Colab sessions end after a few hours of use and GPU access is not
-guaranteed; a paid tier or a cloud VM avoids this but costs money.
-
-## Running on a cloud VM instead
-Any Linux VM with an NVIDIA GPU and CUDA PyTorch works with the same commands as in README
-"Quick start". Put `runs/` on a persistent disk.
-
-## Checks before trusting results
-* `runs/*/metrics.csv`: validation IoU of flooded road (`val_score`) should rise well above 0.
-* `results/calib_*.json`: edge-level ECE; compare single vs MC dropout vs ensemble.
-* `results/routes_*/summary.csv`: look at the `shortest_flooded` stratum first: that is where
-  planners differ. `safe` = share of planned routes that are truly dry.
+## Copying results back
+`runs/*/metrics.csv` and `results/*/results.csv` are small; commit them or `scp` them. Keep
+checkpoints (`*.pt`) off GitHub.
