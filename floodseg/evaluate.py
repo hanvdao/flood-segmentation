@@ -108,7 +108,14 @@ def main(argv=None):
 
     rows = []
     for entry in cfg["data"]["eval"]:
-        ds = build_dataset(entry, False)
+        try:
+            ds = build_dataset(entry, False)
+        except (FileNotFoundError, OSError) as e:
+            print(f"skip eval domain {entry.get('domain', entry.get('name'))}: {e}")
+            continue
+        if len(ds) == 0:
+            print(f"skip eval domain {ds.domain}: no chips found")
+            continue
         dl = loader(ds, a.batch_size, False, a.num_workers, device)
         for shift in a.shifts:
             for meth in methods:

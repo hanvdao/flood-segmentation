@@ -4,7 +4,21 @@
 set -euo pipefail
 CFG=configs/geoid_fusion.yaml
 T="python -m floodseg.train --config $CFG"
+# Budget plan (< $20 of GPU): ./scripts/run_experiments.sh budget  then  budget_eval
+# ResNet-18, data subset from scripts/make_subset.py, 3 models, 3 seeds of the fusion model.
+B="model.encoder=resnet18 train.epochs=25 train.max_steps_per_epoch=400 train.max_val_batches=60"
 case "${1:-core}" in
+  budget)
+    $T --set run_name=s1_only   model.fusion=early "model.modalities=[s1_post,s1_pre]" $B
+    $T --set run_name=early_all model.fusion=early $B
+    for s in 0 1 2; do $T --seed $s --set run_name=mid_all model.fusion=mid $B; done
+    ;;
+  budget_eval)
+    python -m floodseg.evaluate --config $CFG --ckpt runs/mid_all_seed{0,1,2}/best.pt --out results/mid_all
+    for r in s1_only early_all; do
+      python -m floodseg.evaluate --config $CFG --ckpt runs/${r}_seed0/best.pt --methods single temp mcd --out results/$r
+    done
+    ;;
   core)   # RQ1: does fusion help, and which kind?
     $T --set run_name=s1_only model.fusion=early "model.modalities=[s1_post,s1_pre]"
     $T --set run_name=s1_dem  model.fusion=early "model.modalities=[s1_post,s1_pre,dem]"

@@ -71,7 +71,13 @@ class GEOIDFlood:
             t = r.image_time if isinstance(r.image_time, str) else "static"
             groups[key][(r.modality, t)] = r
         self.samples = []
+        label_ok: dict[str, bool] = {}  # with a partial download (subset), skip chips whose files are absent
         for key, rows in groups.items():
+            lid = key[0]
+            if lid not in label_ok:
+                label_ok[lid] = (self.root / event_folder(lid) / "label" / f"{lid}.tif").exists()
+            if not label_ok[lid]:
+                continue
             post = rows.get((s1_product, "post"))
             if post is None:
                 continue
