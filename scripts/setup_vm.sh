@@ -16,7 +16,9 @@ if [ ! -d flood-segmentation ]; then
   fi
 fi
 cd flood-segmentation
-python -c "import torch; assert torch.cuda.is_available(), 'no CUDA GPU visible'; print('GPU:', torch.cuda.get_device_name(0))"
+python -c "import torch; print('GPU:', torch.cuda.get_device_name(0)) if torch.cuda.is_available() else print('No GPU visible: fine for downloading data on a CPU pod, not for training')"
+command -v pip >/dev/null || { echo "pip missing: use an image with Python 3.10+ and PyTorch"; exit 1; }
+python -c "import torch" 2>/dev/null || pip install -q torch
 pip install -q -r requirements.txt
 command -v tmux >/dev/null || (apt-get update -qq && apt-get install -y -qq tmux) || true
 python -m pytest -q tests
