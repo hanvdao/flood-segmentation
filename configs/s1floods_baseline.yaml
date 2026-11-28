@@ -1,0 +1,22 @@
+# Sentinel-1 water segmentation on Sen1Floods11 (10 m), applied to Vietnam scenes.
+task: s1floods
+run_name: s1_unet_r34
+out_dir: runs
+data:
+  root: data/raw/sen1floods11
+  crop: 256
+model:
+  backbone: smp:resnet34
+  pretrained: true
+  in_channels: 2
+  head_classes: [2]
+  dropout: 0.2
+train:
+  epochs: 80
+  batch_size: 16
+  lr: 3.0e-4
+  weight_decay: 1.0e-4
+  amp: true
+  num_workers: 2
+  class_weights: [[1.0, 3.0]]
+  select_metric: [0, 1]   # best.pt = highest val IoU of water

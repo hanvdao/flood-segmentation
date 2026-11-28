@@ -1,0 +1,21 @@
+# Core
+numpy>=1.24
+scipy>=1.10
+pyyaml>=6.0
+tqdm>=4.65
+pandas>=2.0
+# Geo
+rasterio>=1.3
+shapely>=2.0
+pyproj>=3.5
+networkx>=3.1
+# Deep learning (Colab already has torch; on a VM install the CUDA build first)
+torch>=2.1
+segmentation-models-pytorch>=0.3.3
+# Data access
+awscli>=1.29           # SpaceNet 8 public S3 bucket (no account needed)
+pystac-client>=0.7     # Sentinel-1/2 search (Microsoft Planetary Computer, no account needed)
+planetary-computer>=1.0
+requests>=2.31
+# Tests
+pytest>=7.4
