@@ -1,0 +1,11 @@
+# Tiny CPU run on synthetic or sample data (tests and first check on a new machine).
+run_name: smoke
+out_dir: runs_smoke
+data:
+  crop: 128
+  train: [{name: geoid, root: data/geoid-flood, split: train}]
+  val: [{name: geoid, root: data/geoid-flood, split: val}]
+  eval: [{name: geoid, root: data/geoid-flood, split: test, domain: geoid_test}]
+model: {fusion: mid, modalities: [s1_post, s1_pre, s2_pre, dem], encoder: resnet18, pretrained: false, n_classes: 3, dropout: 0.2}
+train: {epochs: 1, batch_size: 2, lr: 1.0e-3, amp: false, num_workers: 0, modality_dropout: 0.25,
+        select_metric: iou_flood, max_steps_per_epoch: 3, max_val_batches: 2}

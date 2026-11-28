@@ -1,85 +1,75 @@
-# cs399-flood-routing
+# flood-segmentation
 
-Code for the CS399 study **"Do uncertainty-aware routes beat routes that treat flood
-predictions as certain?"** Predict flooded roads from satellite imagery, quantify the
-uncertainty of those predictions, and feed it into route planning.
+Code for the CS399 study **Robust Multimodal Machine Learning for Flood Segmentation in Vietnam**:
+fuse Sentinel-1 SAR, Sentinel-2 optical and elevation data to segment floods, and benchmark
+how reliable the models' uncertainty is under out-of-distribution conditions.
 
-Two tracks share the same model, uncertainty and routing code:
+Research questions the code is built to answer:
+1. **Fusion.** Does adding optical and elevation data to SAR improve flood segmentation, and
+   is early, mid-level (gated) or late fusion best?
+2. **Uncertainty under shift.** Do single-pass softmax, temperature scaling, MC dropout and
+   deep ensembles stay calibrated, and does their uncertainty flag errors, as data moves from
+   seen events to new events (2026), new datasets, new countries and Vietnam?
+3. **Robustness.** What happens when a modality is missing or degraded (clouds over S2, no
+   pre-event SAR, speckle, misregistration, DEM noise), and does modality dropout help?
 
-| Track | Imagery | Labels | Role |
-|---|---|---|---|
-| **A. SpaceNet 8** | Maxar pre/post RGB, ~0.3-0.8 m (Germany 2021, Louisiana 2021) | road-level `flooded` tags | train and evaluate road-level flood prediction; main routing experiment with true per-road labels |
-| **B. Vietnam** | Sentinel-1 VV/VH, 10 m (Hanoi and Thai Nguyen after Typhoon Yagi 2024, HCMC) | Sen1Floods11 for training; Yagi flood-extent maps / IRD HCMC observations for evaluation | required Vietnam case study: water probability on OSM roads, then the same routing comparison |
+## Data
+
+| Domain | Source | Role |
+|---|---|---|
+| GEOID-Flood train/val/test | [links-ads/geoid-flood](https://huggingface.co/datasets/links-ads/geoid-flood), 219 CEMS events, S1 pre/post, S2 pre, GLO-30 DEM, 3-class labels, CC BY 4.0 | training, in-distribution test |
+| GEOID-Flood held-out | EMSR857-871 (Feb-Mar 2026) | temporal OOD |
+| Sen1Floods11 test / Bolivia | GCS `sen1floods11`, CC BY 4.0, plus GLO-30 DEM we add | cross-dataset and unseen-country OOD |
+| Vietnam | Typhoon Yagi (CEMS EMSR754) tiles if GEOID-Flood has them, else `scripts/vietnam/build_testset.py` with a reference flood map | target-region OOD |
+
+All datasets produce one sample format (`floodseg/data/common.py`): `s1_post`, `s1_pre`,
+`s2_pre`, `dem` (elevation, height above local low point, slope), an availability vector, and a
+mask with 0 background, 1 permanent water, 2 flood, 255 ignore. Vietnam events are excluded
+from training (`exclude_events: [EMSR754]`) so the Vietnam test stays unseen.
 
 ## Layout
 
 ```
-floodroute/
-  data/sn8.py          SpaceNet 8: label rasterising, post->pre warping, spatial split, dataset
-  data/s1floods.py     Sen1Floods11 Sentinel-1 dataset
-  models/unet.py       U-Net (own small one, or segmentation_models_pytorch encoders) with MC dropout
-  train.py             config-driven training, AMP, resumable checkpoints, ensemble seeds
-  predict.py           per-tile P(flooded | road) samples from MC dropout and/or ensembles
-  temperature.py       temperature scaling
-  calibrate.py         pixel- and edge-level ECE, Brier, reliability tables
-  uncertainty.py       predictive entropy / mutual information, conformal threshold, ECE
-  graph.py             road graph (SN8 annotations or OSM), per-edge flood probabilities
-  routing.py           planners + execution with replanning
-  route_experiment.py  OD-pair experiment on SN8, writes rows.csv and summary.csv
-  vietnam.py           study areas, Otsu baseline, sliding-window scene prediction, reference masks
-scripts/               downloads and data preparation, Vietnam end-to-end runner
-configs/               sn8_baseline.yaml, s1floods_baseline.yaml, smoke_test.yaml
-notebooks/colab_train.ipynb   run everything on a Colab GPU
-tests/                 synthetic tests, no downloads (pytest -q tests)
+floodseg/
+  data/common.py        sample format, normalisation, DEM features, augmentation
+  data/geoid.py         GEOID-Flood loader (+ `--check`, `--countries` inspection)
+  data/sen1floods11.py  Sen1Floods11 loader with derived 3-class labels (JRC permanent water)
+  data/vietnam.py       Vietnam study areas, labels, writer in GEOID layout
+  models/fusion.py      EarlyFusion, MidFusion (gated, per-scale), LateFusion; modality dropout; MC dropout
+  train.py              config-driven, AMP, resumable, ensemble seeds
+  uncertainty.py        MC dropout / ensemble sampling, temperature scaling, ECE, NLL, Brier,
+                        AUROC of uncertainty for errors, risk-coverage, split conformal
+  shifts.py             missing modalities, clouds, speckle, misregistration, DEM noise
+  evaluate.py           method x domain x shift benchmark -> results.csv
+scripts/                downloads, DEM for Sen1Floods11, S2 statistics, experiment list, Vietnam builder
+configs/                geoid_fusion.yaml (main), smoke.yaml
+notebooks/run_floodseg.ipynb
+tests/                  synthetic GEOID-layout data, full train + evaluate run (pytest -q tests, ~30 s)
 ```
 
-## Planners compared (routing.py)
-
-| Name | Uses | Idea |
-|---|---|---|
-| `shortest` | nothing | ignores floods |
-| `deterministic` | point estimate | edge flooded iff p >= 0.5, taken as fact (**the "treat as certain" baseline**) |
-| `expected_cost` | p | length + p x detour penalty |
-| `chance_constrained` | p | shortest route with P(all edges dry) >= 1 - alpha (Lagrangian relaxation) |
-| `cvar` | p samples | lowest CVaR of cost over correlated scenarios from MC/ensemble samples |
-| `conformal` | calibrated p | drop edges whose conformal prediction set contains "flooded" |
-| `min_risk` | p | most reliable route regardless of length |
-| `oracle` | ground truth | best possible dry route (reference) |
-
-Metrics: share of planned routes that are truly dry (safety), length relative to the oracle,
-and, when the driver discovers flooded roads and replans, whether they arrive and how far they
-drive. Pairs are stratified by whether the naive shortest route crosses a flooded road.
+The earlier flood-routing version of the study is kept on the `routing-archive` branch.
 
 ## Quick start
 
 ```bash
 pip install -r requirements.txt
-pytest -q tests                                                     # ~3 s, no downloads
-bash scripts/download_spacenet8.sh data/raw/sn8 Germany_Training_Public
-python scripts/prepare_sn8.py --raw data/raw/sn8 --out data/prepared/sn8
-python -m floodroute.train --config configs/smoke_test.yaml        # CPU sanity check
-python -m floodroute.train --config configs/sn8_baseline.yaml --seed 0   # GPU
-python -m floodroute.predict --ckpt runs/sn8_unet_r34_seed0/best.pt --mc 20 --out preds/mcd
-python -m floodroute.calibrate --pred preds/mcd --out results/calib_mcd.json
-python -m floodroute.route_experiment --pred preds/mcd --out results/routes_mcd --pairs 400
+pytest -q tests
+bash scripts/download_geoid.sh sample data            # 1.3 GB
+python -m floodseg.data.geoid --root data/geoid-flood --check
+python -m floodseg.train --config configs/geoid_fusion.yaml --set train.epochs=1
+bash scripts/run_experiments.sh core                    # then ensemble, ablation, eval
 ```
 
-On Colab, open `notebooks/colab_train.ipynb` and follow the cells (see docs/RUN_GUIDE.md).
+See `docs/RUN_GUIDE.md` for running on a rented GPU.
 
-## Data and licences
+## Known gaps
 
-* SpaceNet 8: `s3://spacenet-dataset/spacenet/SN8_floods/` (public, no account), CC BY-SA 4.0.
-* Sen1Floods11: `gs://sen1floods11` (public), CC BY 4.0.
-* Sentinel-1 RTC / Sentinel-2 L2A: Microsoft Planetary Computer (no account for reading), Copernicus licence.
-* OpenStreetMap roads via Overpass: ODbL.
-* IRD HCMC flood observations, doi:10.23708/8Y16HU: reportedly CC BY-NC 4.0, not yet verified; download manually.
-* Typhoon Yagi reference flood extents (UNOSAT / Copernicus EMS / Sentinel Asia): download manually; `vietnam.reference_mask` reads GeoTIFF or vector files.
-
-## Known limitations to discuss in the paper
-
-* SpaceNet 8 contains no Vietnam imagery; track A is trained and tested outside Vietnam.
-* Track B works at 10 m: narrow urban streets are a few pixels wide and SAR misses water among
-  buildings (double bounce), so urban road flooding in HCMC will be underestimated.
-* `chance_constrained` and `deterministic` treat edges independently; `cvar` keeps the
-  correlation that comes from the shared model error.
-* Sen1Floods11 uses GRD sigma0, while the Vietnam download uses RTC gamma0 (terrain-flattened).
+* The GEOID-Flood loader follows the official loader's code but has not yet been run on the
+  real files (Hugging Face is not reachable from where this was written). Run `--check` on the
+  sample first.
+* Whether GEOID-Flood contains EMSR754 (Typhoon Yagi, Vietnam) is unverified; `--countries`
+  answers it.
+* The Vietnam builder uses Planetary Computer GRD amplitude with a rough DN-to-sigma0
+  conversion; compare its dB histogram with GEOID-Flood before using it.
+* Sen1Floods11 S2 is L1C (top of atmosphere) and near the flood date, unlike GEOID-Flood's
+  pre-event L2A: part of the cross-dataset shift, worth stating in the paper.
