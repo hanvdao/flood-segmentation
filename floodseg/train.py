@@ -87,8 +87,10 @@ def main(argv=None):
     val_dl = loader(build_many(cfg["data"]["val"], False), t.get("val_batch_size", t["batch_size"]), False, nw, device)
     opt = torch.optim.AdamW(model.parameters(), lr=t["lr"], weight_decay=t.get("weight_decay", 1e-2))
     steps_per_epoch = min(len(train_dl), t.get("max_steps_per_epoch") or len(train_dl))
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=t["lr"], total_steps=t["epochs"] * max(1, steps_per_epoch),
-                                                pct_start=0.05)
+    total_steps = max(2, t["epochs"] * max(1, steps_per_epoch))
+    # warm-up must span >= 2 steps, otherwise OneCycleLR divides by zero on short smoke runs
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=t["lr"], total_steps=total_steps,
+                                                pct_start=max(0.05, 2.0 / total_steps))
     amp = device == "cuda" and t.get("amp", True)
     scaler = torch.amp.GradScaler("cuda", enabled=amp)
     weights = torch.tensor(t["class_weights"], device=device) if t.get("class_weights") else None

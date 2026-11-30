@@ -7,7 +7,10 @@ run_name: mid_all
 out_dir: runs
 data:
   crop: 256
-  # s2_stats: paste the output of scripts/compute_stats.py here
+  # S2 normalisation from scripts/compute_stats.py on the Kaggle training subset (Nov 30)
+  s2_stats:
+    mean: [0.0646, 0.0923, 0.0973, 0.1401, 0.2290, 0.2605, 0.2726, 0.2817, 0.2242, 0.1542]
+    std: [0.0757, 0.0783, 0.0930, 0.0888, 0.0983, 0.1115, 0.1176, 0.1155, 0.1080, 0.1013]
   # Vietnam: every GEOID-Flood tile in Viet Nam (data/subset/vietnam_tiles.txt, written by
   # scripts/make_subset.py) is kept out of train/val/test and used only as the Vietnam OOD domain.
   train:
