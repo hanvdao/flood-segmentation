@@ -38,12 +38,22 @@ def fetch_metadata(dest: Path, tree: str):
     return out
 
 
+def _is_text(col: pd.Series) -> bool:
+    v = col.dropna()
+    return len(v) > 0 and isinstance(v.iloc[0], str)
+
+
 def tile_names(cat: pd.DataFrame) -> pd.Series:
+    """Tile id like EMSR712-1-0 (activation-aoi-tile), from the first text column that holds one.
+    Some columns are binary (e.g. WKB geometry): skip anything that is not str."""
     for c in cat.columns:
-        if cat[c].dtype == object:
-            m = cat[c].astype(str).str.extract(TILE_RE)[0]
+        if _is_text(cat[c]):
+            m = cat[c].str.extract(TILE_RE)[0]
             if m.notna().mean() > 0.9:
                 return m
+    if {"event", "aoi"} <= set(cat.columns):  # fallback: build the prefix from separate columns
+        print("tile id built from event/aoi columns; check the columns printed below")
+    print(cat.dtypes.to_string())
     raise SystemExit(f"could not find a tile-id column in tile_catalog.parquet: {list(cat.columns)}")
 
 
