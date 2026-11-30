@@ -15,6 +15,7 @@ scripts/download_geoid.sh into tools/geoid-flood).
 import argparse
 import re
 import subprocess
+import time
 import sys
 from pathlib import Path
 
@@ -98,6 +99,7 @@ def main():
     ap.add_argument("--tools", default="tools/geoid-flood")
     ap.add_argument("--download", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--retries", type=int, default=4, help="retries per failed chunk (exponential backoff)")
     ap.add_argument("--chunk", type=int, default=40, help="tiles per get_data.py call")
     a = ap.parse_args()
     rng = np.random.default_rng(a.seed)
@@ -138,6 +140,7 @@ def main():
     getdata = Path(a.tools) / "scripts" / "get_data.py"
     if not getdata.exists():
         subprocess.run(["git", "clone", "--depth", "1", "https://github.com/links-ads/geoid-flood", a.tools], check=True)
+    failed = []
     for tree, keys in (("geoid-flood", ["train", "val", "test", "vietnam"]), ("geoid-flood-heldout", ["heldout"])):
         tiles = sorted({t for k in keys for t in lists[k]})
         for i in range(0, len(tiles), a.chunk):
@@ -145,7 +148,18 @@ def main():
             cmd = [sys.executable, str(getdata), "--dest", str(a.dest), "--tree", tree, "--layer", *a.layers,
                    "--tile", *chunk]
             print(f"[{tree}] tiles {i + 1}-{i + len(chunk)} of {len(tiles)}", flush=True)
-            subprocess.run(cmd, check=True)
+            # Hugging Face rate-limits (HTTP 429) unauthenticated bursts; get_data.py skips files
+            # already on disk, so re-running a chunk only fetches what failed. Never abort the run.
+            for attempt in range(a.retries + 1):
+                if subprocess.run(cmd).returncode == 0:
+                    break
+                wait = 60 * 2 ** attempt
+                print(f"  chunk failed (attempt {attempt + 1}), retrying in {wait}s", flush=True)
+                time.sleep(wait)
+            else:
+                failed.append((tree, i + 1))
+    if failed:
+        print(f"WARNING: {len(failed)} chunks still incomplete after retries: {failed}. Re-run --download to resume.")
     print("done. Disk used:", subprocess.run(["du", "-sh", str(a.dest)], capture_output=True, text=True).stdout.strip())
 
 
