@@ -44,10 +44,11 @@ def _is_text(col: pd.Series) -> bool:
 
 
 def tile_names(cat: pd.DataFrame) -> pd.Series:
-    """Tile id as get_data.py --tile expects it: <event>-<aoi>-<tile>, e.g. EMSR720-4-1.
-    v1.1 catalog: event_id (EMSR151), bbox_id (AOI number), tile_id (tile number), geometry is WKB bytes."""
+    """Tile id as get_data.py --tile and the file names use it, e.g. EMSR720-4-1.
+    v1.1 catalog: the id is event_id-tile_id-bbox_id (checked on Kaggle: all 10,935 catalog tiles match
+    the label_id values of data_tiles_s256_st128.csv in this order, only 1,426 in the other order)."""
     if {"event_id", "bbox_id", "tile_id"} <= set(cat.columns):
-        return cat["event_id"].astype(str) + "-" + cat["bbox_id"].astype(str) + "-" + cat["tile_id"].astype(str)
+        return cat["event_id"].astype(str) + "-" + cat["tile_id"].astype(str) + "-" + cat["bbox_id"].astype(str)
     for c in cat.columns:  # older layouts: a text column that already holds the full id
         if _is_text(cat[c]):
             m = cat[c].str.extract(TILE_RE)[0]
