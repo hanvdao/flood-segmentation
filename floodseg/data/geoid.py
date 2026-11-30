@@ -140,9 +140,17 @@ def main():
         vn = ex[ex[col].astype(str).str.contains("Viet|VNM|VN", case=False, regex=True)]
         print(f"\nVietnam tiles: {len(vn)}")
         if len(vn):
-            idcol = next((c for c in ("label_id", "tile_id", "event", "activation") if c in vn.columns), vn.columns[0])
+            ev = None
+            for c in vn.columns:  # first text column holding EMSR ids (skip binary geometry columns)
+                v = vn[c].dropna()
+                if len(v) and isinstance(v.iloc[0], str) and v.str.match(r"EMSR\d+").mean() > 0.9:
+                    ev = v.str.extract(r"^(EMSR\d+)")[0]
+                    break
             print("Vietnam events (exclude them from training for a clean OOD test):")
-            print(vn.groupby("split")[idcol].apply(lambda s: sorted({str(v).split("-")[0] for v in s})).to_string())
+            if ev is None:
+                print("  no EMSR id column found; run scripts/inspect_geoid.py")
+            else:
+                print(ev.groupby(vn["split"]).apply(lambda s: sorted(set(s))).to_string())
     if a.check:
         for split in ("train", "val", "test"):
             try:
