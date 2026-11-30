@@ -43,7 +43,8 @@ floodseg/
   evaluate.py           method x domain x shift benchmark -> results.csv
 scripts/                downloads, DEM for Sen1Floods11, S2 statistics, experiment list, Vietnam builder
 configs/                geoid_fusion.yaml (main), smoke.yaml
-notebooks/run_floodseg.ipynb
+notebooks/kaggle_floodseg.ipynb  free Kaggle GPU, budget plan (main entry point)
+notebooks/run_floodseg.ipynb    rented GPU / Colab, full plan
 tests/                  synthetic GEOID-layout data, full train + evaluate run (pytest -q tests, ~30 s)
 ```
 

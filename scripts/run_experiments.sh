@@ -6,7 +6,7 @@ CFG=configs/geoid_fusion.yaml
 T="python -m floodseg.train --config $CFG"
 # Budget plan (< $20 of GPU): ./scripts/run_experiments.sh budget  then  budget_eval
 # ResNet-18, data subset from scripts/make_subset.py, 3 models, 3 seeds of the fusion model.
-B="model.encoder=resnet18 train.epochs=25 train.max_steps_per_epoch=400 train.max_val_batches=60"
+B="model.encoder=resnet18 train.epochs=25 train.max_steps_per_epoch=400 train.max_val_batches=60 ${EXTRA:-}"
 case "${1:-core}" in
   budget)
     $T --set run_name=s1_only   model.fusion=early "model.modalities=[s1_post,s1_pre]" $B
