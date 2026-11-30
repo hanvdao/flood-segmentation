@@ -44,21 +44,21 @@ def _is_text(col: pd.Series) -> bool:
 
 
 def tile_names(cat: pd.DataFrame) -> pd.Series:
-    """Tile id like EMSR712-1-0 (activation-aoi-tile), from the first text column that holds one.
-    Some columns are binary (e.g. WKB geometry): skip anything that is not str."""
-    for c in cat.columns:
+    """Tile id as get_data.py --tile expects it: <event>-<aoi>-<tile>, e.g. EMSR720-4-1.
+    v1.1 catalog: event_id (EMSR151), bbox_id (AOI number), tile_id (tile number), geometry is WKB bytes."""
+    if {"event_id", "bbox_id", "tile_id"} <= set(cat.columns):
+        return cat["event_id"].astype(str) + "-" + cat["bbox_id"].astype(str) + "-" + cat["tile_id"].astype(str)
+    for c in cat.columns:  # older layouts: a text column that already holds the full id
         if _is_text(cat[c]):
             m = cat[c].str.extract(TILE_RE)[0]
             if m.notna().mean() > 0.9:
                 return m
-    if {"event", "aoi"} <= set(cat.columns):  # fallback: build the prefix from separate columns
-        print("tile id built from event/aoi columns; check the columns printed below")
     print(cat.dtypes.to_string())
     raise SystemExit(f"could not find a tile-id column in tile_catalog.parquet: {list(cat.columns)}")
 
 
 def countries(cat: pd.DataFrame) -> pd.Series:
-    col = next((c for c in cat.columns if "countr" in c.lower()), None)
+    col = "countries" if "countries" in cat.columns else next((c for c in cat.columns if "countr" in c.lower()), None)
     if col is None:
         return pd.Series([""] * len(cat), index=cat.index)
     return cat[col].map(lambda v: ",".join(map(str, v)) if isinstance(v, (list, np.ndarray)) else str(v))

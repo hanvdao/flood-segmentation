@@ -48,9 +48,12 @@ class GEOIDFlood:
                  metadata: str = "data_tiles_s256_st128.csv", min_valid: float = 0.05,
                  max_s2_cloud: float = 0.5, train: bool | None = None, crop: int | None = None,
                  domain: str | None = None, limit: int | None = None,
-                 include_events: list[str] | None = None, exclude_events: list[str] | None = None):
+                 include_events: list[str] | None = None, exclude_events: list[str] | None = None,
+                 include_tiles: str | None = None, exclude_tiles: str | None = None):
         """include/exclude_events: CEMS activation prefixes, e.g. ["EMSR754"] (Typhoon Yagi,
-        Vietnam). Excluding Vietnam events from training keeps the Vietnam test truly unseen."""
+        Vietnam). Excluding Vietnam events from training keeps the Vietnam test truly unseen.
+        include/exclude_tiles: a text file of tile ids (EMSR399-1-3), e.g. data/subset/vietnam_tiles.txt
+        from scripts/make_subset.py; a missing file is ignored."""
         import pandas as pd
 
         self.root, self.s1, self.crop = Path(root), s1_product, crop
@@ -65,6 +68,11 @@ class GEOIDFlood:
             md = md[act.isin(include_events)]
         if exclude_events:
             md = md[~act.reindex(md.index).isin(exclude_events)]
+        tile = md["label_id"].str.replace("_label", "", regex=False)
+        for path, keep in ((include_tiles, True), (exclude_tiles, False)):
+            if path and Path(path).exists():
+                ids = {t.strip() for t in Path(path).read_text().split() if t.strip()}
+                md = md[tile.reindex(md.index).isin(ids) == keep]
         groups: dict[tuple, dict] = defaultdict(dict)
         for r in md.itertuples(index=False):
             key = (r.label_id, int(r.x), int(r.y), int(r.size))
