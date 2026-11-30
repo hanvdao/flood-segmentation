@@ -89,9 +89,10 @@ def main(argv=None):
     a = ap.parse_args(argv)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     cfg = load_config(a.config, a.set)
-    if cfg["data"].get("s2_stats"):
-        set_s2_stats(**cfg["data"]["s2_stats"])
-    models, _ = load_models(a.ckpt, device)
+    models, train_cfg = load_models(a.ckpt, device)
+    # normalise S2 exactly as the checkpoints were trained (older runs used the built-in defaults)
+    if train_cfg["data"].get("s2_stats"):
+        set_s2_stats(**train_cfg["data"]["s2_stats"])
     C = cfg["model"].get("n_classes", 3)
     methods = [m for m in a.methods if len(models) > 1 or not m.startswith("ensemble")]
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
