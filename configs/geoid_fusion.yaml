@@ -8,16 +8,18 @@ out_dir: runs
 data:
   crop: 256
   # s2_stats: paste the output of scripts/compute_stats.py here
+  # Vietnam: every GEOID-Flood tile in Viet Nam (data/subset/vietnam_tiles.txt, written by
+  # scripts/make_subset.py) is kept out of train/val/test and used only as the Vietnam OOD domain.
   train:
-    - {name: geoid, root: data/geoid-flood, split: train, exclude_events: [EMSR754]}
+    - {name: geoid, root: data/geoid-flood, split: train, exclude_tiles: data/subset/vietnam_tiles.txt}
   val:
-    - {name: geoid, root: data/geoid-flood, split: val, exclude_events: [EMSR754]}
+    - {name: geoid, root: data/geoid-flood, split: val, exclude_tiles: data/subset/vietnam_tiles.txt}
   eval:   # domains for floodseg.evaluate, from in-distribution to most shifted
-    - {name: geoid, root: data/geoid-flood, split: test, exclude_events: [EMSR754], domain: geoid_test_id}
+    - {name: geoid, root: data/geoid-flood, split: test, exclude_tiles: data/subset/vietnam_tiles.txt, domain: geoid_test_id}
     - {name: geoid, root: data/geoid-flood-heldout, split: all, domain: geoid_heldout_2026}
     - {name: sen1floods11, root: data/sen1floods11, split: test}
     - {name: sen1floods11, root: data/sen1floods11, split: bolivia}
-    - {name: geoid, root: data/geoid-flood, split: all, include_events: [EMSR754], domain: vietnam_yagi_geoid}
+    - {name: geoid, root: data/geoid-flood, split: all, include_tiles: data/subset/vietnam_tiles.txt, domain: vietnam_geoid}
     # - {name: geoid, root: data/vietnam, split: test, domain: vietnam_built}   # from scripts/vietnam/build_testset.py
 model:
   fusion: mid            # early | mid | late
