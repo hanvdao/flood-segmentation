@@ -42,6 +42,16 @@ def load_models(paths, device):
     return models, cfg
 
 
+def subsample(ds, n, seed=0):
+    """Keep a fixed random sample of n chips (sorted, so every run sees the same chips in the same order)."""
+    if not n or not hasattr(ds, "samples") or len(ds.samples) <= n:
+        return ds
+    import numpy as np
+    keep = np.sort(np.random.default_rng(seed).choice(len(ds.samples), n, replace=False))
+    ds.samples = [ds.samples[i] for i in keep]
+    return ds
+
+
 @torch.no_grad()
 def collect_logits(model, dl, device, max_pixels=500_000):
     L, Y, n = [], [], 0
@@ -85,6 +95,9 @@ def main(argv=None):
     ap.add_argument("--batch-size", type=int, default=8)
     ap.add_argument("--num-workers", type=int, default=4)
     ap.add_argument("--max-batches", type=int, default=None, help="cap per domain (quick runs)")
+    ap.add_argument("--max-chips", type=int, default=None,
+                    help="evaluate a fixed random sample of at most this many chips per domain (same sample for every "
+                         "model, shift and method), spread over all events instead of the first chips")
     ap.add_argument("--set", nargs="*", default=[])
     a = ap.parse_args(argv)
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -98,7 +111,8 @@ def main(argv=None):
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
 
     # calibration on the in-distribution validation set
-    val_dl = loader(build_dataset(cfg["data"]["val"][0], False), a.batch_size, False, a.num_workers, device)
+    val_dl = loader(subsample(build_dataset(cfg["data"]["val"][0], False), a.max_chips), a.batch_size, False,
+                    a.num_workers, device)
     T = TemperatureScaler().fit(*collect_logits(models[0], val_dl, device))
     qs = {}
     for meth in methods:
@@ -117,6 +131,7 @@ def main(argv=None):
         if len(ds) == 0:
             print(f"skip eval domain {ds.domain}: no chips found")
             continue
+        ds = subsample(ds, a.max_chips)
         dl = loader(ds, a.batch_size, False, a.num_workers, device)
         for shift in a.shifts:
             for meth in methods:
