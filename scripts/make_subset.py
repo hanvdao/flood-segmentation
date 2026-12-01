@@ -98,6 +98,8 @@ def main():
     ap.add_argument("--layers", nargs="*", default=LAYERS)
     ap.add_argument("--tools", default="tools/geoid-flood")
     ap.add_argument("--download", action="store_true")
+    ap.add_argument("--only", nargs="*", default=None,
+                    help="download only these lists, e.g. --only val test vietnam heldout (evaluation session)")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--retries", type=int, default=4, help="retries per failed chunk (exponential backoff)")
     ap.add_argument("--chunk", type=int, default=40, help="tiles per get_data.py call")
@@ -142,7 +144,10 @@ def main():
         subprocess.run(["git", "clone", "--depth", "1", "https://github.com/links-ads/geoid-flood", a.tools], check=True)
     failed = []
     for tree, keys in (("geoid-flood", ["train", "val", "test", "vietnam"]), ("geoid-flood-heldout", ["heldout"])):
+        keys = [k for k in keys if a.only is None or k in a.only]
         tiles = sorted({t for k in keys for t in lists[k]})
+        if not tiles:
+            continue
         for i in range(0, len(tiles), a.chunk):
             chunk = tiles[i:i + a.chunk]
             cmd = [sys.executable, str(getdata), "--dest", str(a.dest), "--tree", tree, "--layer", *a.layers,

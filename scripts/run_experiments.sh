@@ -13,10 +13,11 @@ case "${1:-core}" in
     $T --set run_name=early_all model.fusion=early $B
     for s in 0 1 2; do $T --seed $s --set run_name=mid_all model.fusion=mid $B; done
     ;;
-  budget_eval)
-    python -m floodseg.evaluate --config $CFG --ckpt runs/mid_all_seed{0,1,2}/best.pt --out results/mid_all
+  budget_eval)   # EVAL_ARGS e.g. "--max-chips 1000 --num-workers 4"
+    E="python -m floodseg.evaluate --config $CFG ${EVAL_ARGS:-}"
+    $E --ckpt runs/mid_all_seed{0,1,2}/best.pt --out results/mid_all
     for r in s1_only early_all; do
-      python -m floodseg.evaluate --config $CFG --ckpt runs/${r}_seed0/best.pt --methods single temp mcd --out results/$r
+      $E --ckpt runs/${r}_seed0/best.pt --methods single temp mcd --out results/$r
     done
     ;;
   core)   # RQ1: does fusion help, and which kind?
