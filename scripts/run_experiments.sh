@@ -38,7 +38,13 @@ case "${1:-core}" in
     echo "$E --ckpt runs_full/s1_only_seed0/best.pt runs_full/s1_only_seed1/best.pt runs_full/s1_only_seed2/best.pt --out results_full/s1_only" >> $J
     echo "$E --methods otsu_global otsu_chip --shifts clean s1_speckle drop_s1_pre --out results_full/otsu" >> $J
     python scripts/run_queue.py $J --gpus ${GPUS:-0 1} --log results_full/logs
-    python scripts/summarize_results.py --results results_full --out results_full/summary
+    python scripts/summarize_results.py --results results_full --out results_full/summary --print-csv
+    # report material: dataset statistics, qualitative figures (one chip per CEMS activation), training curves
+    python scripts/dataset_stats.py --config ${FULL_CFG:-configs/geoid_full.yaml} --out results_full/dataset
+    python scripts/make_figures.py --config ${FULL_CFG:-configs/geoid_full.yaml} --runs runs_full --curves runs_full \
+        --csv none --out results_full/figures --n 5 --domains vietnam_geoid geoid_test_id geoid_heldout_2026
+    for f in results_full/dataset/*.csv; do echo "===CSV $f==="; cat $f; echo "===END==="; done
+    for f in runs_full/*_seed*/metrics.csv; do echo "===CSV $f==="; cat $f; echo "===END==="; done
     ;;
   core)   # RQ1: does fusion help, and which kind?
     $T --set run_name=s1_only model.fusion=early "model.modalities=[s1_post,s1_pre]"

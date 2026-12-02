@@ -207,7 +207,7 @@ def figures(res, main, ev, gain, out):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    colors = {"s1_only": GREY, "early_all": BLUE, "mid_all": ORANGE, "otsu": AQUA}
+    colors = {"s1_only": BLUE, "early_all": ORANGE, "mid_all": AQUA, "otsu": GREY}   # same as make_figures.py
     # 1. risk-coverage per domain (clean): single seed0 vs ensemble vs mcd for mid fusion, single for others
     doms = [d for d in ["geoid_test_id", "geoid_heldout_2026", "vietnam_geoid"] if d in set(res["domain"])]
     if doms and "rc_curve" in res.columns:
@@ -248,14 +248,56 @@ def figures(res, main, ev, gain, out):
         ax.set_ylabel("flood IoU (95% CI)", fontsize=9, color=MUTED); ax.set_ylim(0, 1)
         _style(ax); ax.legend(frameon=False, fontsize=8, ncol=len(models), loc="upper left")
         fig.tight_layout(); fig.savefig(out / "fig_vietnam_events.png", dpi=200); plt.close(fig)
-    # 3. fusion gain forest plot (clean + realistic shifts)
+    # 3. main comparison: clean flood IoU with 95% CI per domain (Otsu, three models, mid-fusion ensemble)
+    if len(main):
+        m = main[(main["shift"] == "clean") & (main["metric"] == "iou_flood")]
+        bars = [("otsu", "otsu_global", "Otsu (SAR, global threshold)"), ("s1_only", "single", "SAR only"),
+                ("early_all", "single", "Early fusion"), ("mid_all", "single", "Mid fusion"),
+                ("mid_all", "ensemble", "Mid fusion, 3-seed ensemble")]
+        bars = [b for b in bars if not m[(m["model"] == b[0]) & (m["method"] == b[1])].empty]
+        doms = [d for d in ["geoid_test_id", "geoid_heldout_2026", "vietnam_geoid"] if d in set(m["domain"])]
+        fig, ax = plt.subplots(figsize=(7.2, 3.2))
+        w = 0.8 / max(1, len(bars))
+        for k, (mod, meth, lab) in enumerate(bars):
+            sub = m[(m["model"] == mod) & (m["method"] == meth)].set_index("domain").reindex(doms)
+            x = np.arange(len(doms)) + (k - (len(bars) - 1) / 2) * w
+            c = colors[mod]
+            ax.bar(x, sub["estimate"], w * 0.9, color=c, label=lab, alpha=0.55 if meth == "ensemble" else 1.0,
+                   hatch="//" if meth == "ensemble" else None, edgecolor="white" if meth != "ensemble" else c)
+            ax.errorbar(x, sub["estimate"], yerr=[sub["estimate"] - sub["ci_lo"], sub["ci_hi"] - sub["estimate"]],
+                        fmt="none", ecolor=TEXT, elinewidth=0.8, capsize=2)
+        ax.set_xticks(np.arange(len(doms)), [d.replace("_", " ") for d in doms])
+        ax.set_ylabel("flood IoU (95% CI)", fontsize=9, color=MUTED); ax.set_ylim(0, 1)
+        _style(ax); ax.legend(frameon=False, fontsize=7, ncol=3, loc="upper left")
+        fig.tight_layout(); fig.savefig(out / "fig_main_iou.png", dpi=200); plt.close(fig)
+    # 4. calibration and error detection per uncertainty method (clean), one panel per metric
+    r = res[(res["shift"] == "clean") & ~res["method"].str.startswith("otsu")]
+    if len(r) and "ece" in r.columns:
+        meths = [x for x in ["single", "temp", "mcd", "ensemble", "ensemble_temp"] if x in set(r["method"])]
+        doms = [d for d in ["geoid_test_id", "geoid_heldout_2026", "vietnam_geoid"] if d in set(r["domain"])]
+        metrics = [("ece", "ECE (lower is better)"), ("auroc_err_entropy", "AUROC: entropy flags errors"),
+                   ("iou_flood_cov90", "flood IoU on 90% most confident px")]
+        metrics = [mm for mm in metrics if mm[0] in r.columns]
+        fig, axes = plt.subplots(1, len(metrics), figsize=(3.6 * len(metrics), 3.0))
+        axes = np.atleast_1d(axes)
+        for ax, (col, title) in zip(axes, metrics):
+            for k, d in enumerate(doms):
+                sub = r[(r["domain"] == d) & (r["model"] == "mid_all")].groupby("method")[col].mean().reindex(meths)
+                x = np.arange(len(meths)) + (k - (len(doms) - 1) / 2) * 0.25
+                ax.bar(x, sub.values, 0.23, color=[BLUE, ORANGE, AQUA][k % 3], label=d.replace("_", " "))
+            ax.set_xticks(np.arange(len(meths)), [mm.replace("_", "\n") for mm in meths], fontsize=7)
+            ax.set_title(title, fontsize=9, color=TEXT); _style(ax)
+        axes[0].legend(frameon=False, fontsize=7)
+        fig.suptitle("Mid fusion: uncertainty methods (clean inputs)", fontsize=10, color=TEXT)
+        fig.tight_layout(); fig.savefig(out / "fig_uncertainty_methods.png", dpi=200); plt.close(fig)
+    # 5. fusion gain forest plot (clean + realistic shifts)
     if len(gain):
         g = gain[gain["shift"].isin(["clean", "s2_clouds", "drop_s2_pre", "only_s1"])].copy()
         g["label"] = g["domain"].str.replace("_", " ") + " | " + g["shift"] + " | " + g["comparison"]
         g = g.sort_values(["comparison", "domain", "shift"])
         fig, ax = plt.subplots(figsize=(7, 0.28 * len(g) + 1))
         y = np.arange(len(g))
-        col = [ORANGE if c.startswith("mid") and c.endswith("s1_only") else BLUE if c.startswith("early") else GREY
+        col = [AQUA if c.startswith("mid") and c.endswith("s1_only") else ORANGE if c.startswith("early") else GREY
                for c in g["comparison"]]
         ax.errorbar(g["diff_iou_flood"], y, xerr=[g["diff_iou_flood"] - g["ci_lo"], g["ci_hi"] - g["diff_iou_flood"]],
                     fmt="none", ecolor=col, elinewidth=1.5)
@@ -271,6 +313,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", default="results_full", type=Path)
     ap.add_argument("--out", default=None, type=Path)
+    ap.add_argument("--print-csv", action="store_true", help="also print the CSVs (to copy them from a log)")
     a = ap.parse_args()
     out = a.out or a.results / "summary"
     out.mkdir(parents=True, exist_ok=True)
@@ -299,6 +342,11 @@ def main():
         if len(cu):
             print("\n== chip-level uncertainty vs failure ==")
             print(cu.round(3).to_string(index=False))
+    if a.print_csv:   # the Kaggle log is the easiest way to copy small tables out of a session
+        for name in ("main_iou", "fusion_gain", "vietnam_events", "chip_uncertainty", "uncertainty"):
+            print(f"\n===CSV {name}===")
+            print((out / f"{name}.csv").read_text())
+            print(f"===END {name}===")
     print(f"\nwrote {out}")
 
 

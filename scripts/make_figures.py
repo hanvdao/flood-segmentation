@@ -119,15 +119,24 @@ def training_curves(curves: Path, out: Path):
 
     style(plt)
     runs = {}
-    for line in curves.read_text().splitlines():
-        if line.strip():
-            name, *pairs = line.split()
-            runs[name] = np.array([[float(v) for v in p.split(",")] for p in pairs])
+    if curves.is_dir():   # runs_full/<model>_seed<k>/metrics.csv written by floodseg.train
+        import pandas as pd
+        for f in sorted(curves.glob("*_seed*/metrics.csv")):
+            d = pd.read_csv(f).drop_duplicates("epoch", keep="last").sort_values("epoch")
+            runs[f.parent.name] = d[["loss", "iou_flood"]].to_numpy(float)
+    else:
+        for line in curves.read_text().splitlines():
+            if line.strip():
+                name, *pairs = line.split()
+                name = name if "_seed" in name else name + "_seed0"
+                runs[name] = np.array([[float(v) for v in p.split(",")] for p in pairs])
     fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.8))
     for name, a in runs.items():
-        key = "mid_all" if name.startswith("mid_all") else name
-        ls = {"mid_all_seed1": (0, (4, 2)), "mid_all_seed2": (0, (1, 1.5))}.get(name, "-")
-        lbl = MODEL_NAMES[key] + (f" (seed {name[-1]})" if key == "mid_all" else "")
+        key, seed = name.rsplit("_seed", 1)
+        if key not in MODEL_NAMES:
+            continue
+        ls = {"0": "-", "1": (0, (4, 2)), "2": (0, (1, 1.5))}.get(seed, "-")
+        lbl = MODEL_NAMES[key] + f" (seed {seed})"
         ep = np.arange(1, len(a) + 1)
         axes[0].plot(ep, a[:, 0], color=MODEL_COLOURS[key], lw=1.6, ls=ls, label=lbl)
         axes[1].plot(ep, a[:, 1], color=MODEL_COLOURS[key], lw=1.6, ls=ls)
@@ -178,7 +187,7 @@ def colour_mask(mask):
 
 
 def pick_chips(ds, n, seed=0):
-    """Chips with all four inputs, 10-60% labelled flood, at most one per event first."""
+    """Chips with all four inputs, 10-60% labelled flood, at most one per CEMS activation first."""
     rng = np.random.default_rng(seed)
     order = rng.permutation(len(ds))
     picked, events = [], set()
@@ -190,7 +199,7 @@ def pick_chips(ds, n, seed=0):
             m = s["mask"]
             valid = (m != 255).mean()
             flood = (m == 2).sum() / max((m != 255).sum(), 1)
-            ev = s["meta"]["event"]
+            ev = str(s["meta"]["event"]).split("-")[0]   # one chip per CEMS activation first
             if s["avail"].min() < 1 or valid < 0.8 or not 0.10 <= flood <= 0.6:
                 continue
             if pass_ == 0 and ev in events:
@@ -221,6 +230,16 @@ def predict(models, sample, device, shift="clean"):
     return p.argmax(0)[:H, :W], ent[:H, :W]
 
 
+def otsu_predict(otsu, sample, device):
+    from floodseg.data.common import collate, finish
+    from floodseg.train import to_device
+
+    b = to_device(collate([finish(dict(sample), False, None)]), device)
+    p = otsu.predict(b, per_chip=False)[0].cpu().numpy()
+    H, W = sample["mask"].shape
+    return p.argmax(0)[:H, :W], np.zeros((H, W))
+
+
 def panels(args, out: Path):
     import matplotlib.pyplot as plt
     import torch
@@ -235,6 +254,14 @@ def panels(args, out: Path):
     device = "cuda" if torch.cuda.is_available() else "cpu"
     cfg = load_config(args.config, args.set)
     R = Path(args.runs)
+    from floodseg.baselines import OtsuBaseline
+    otsu = OtsuBaseline()
+    otsu.global_t = args.otsu_threshold
+    cal = Path(args.otsu_calibration)
+    if cal.exists():
+        import json
+        otsu.global_t = json.loads(cal.read_text()).get("otsu_global_db") or otsu.global_t
+    print("Otsu threshold (dB):", otsu.global_t)
     M = {"s1_only": load_models([R / "s1_only_seed0/best.pt"], device)[0],
          "early_all": load_models([R / "early_all_seed0/best.pt"], device)[0],
          "mid_all": load_models([R / f"mid_all_seed{s}/best.pt" for s in (0, 1, 2)], device)[0]}
@@ -275,16 +302,17 @@ def panels(args, out: Path):
         plt.close(fig)
 
         # predictions
-        cols = ["Sentinel-2 (RGB)", "Sentinel-1 VV, after", "Reference", "SAR only", "Early fusion",
+        cols = ["Sentinel-2 (RGB)", "Sentinel-1 VV, after", "Reference", "Otsu (SAR)", "SAR only", "Early fusion",
                 "Mid fusion (ensemble)", "Uncertainty (entropy)", "Mid fusion errors"]
         fig, axes = plt.subplots(len(chips), len(cols), figsize=(1.75 * len(cols), 1.85 * len(chips)))
         for r, (_, s) in enumerate(chips):
             row = axes[r]
             preds = {k: predict(m, s, device) for k, m in M.items()}
+            preds = {"otsu": otsu_predict(otsu, s, device), **preds}
             row[0].imshow(to_rgb(s["s2_pre"]))
             row[1].imshow(to_vv(s["s1_post"]), cmap="gray", vmin=0, vmax=1)
             row[2].imshow(colour_mask(s["mask"]), interpolation="nearest")
-            for j, k in enumerate(["s1_only", "early_all", "mid_all"]):
+            for j, k in enumerate(["otsu", "s1_only", "early_all", "mid_all"]):
                 p = preds[k][0].copy()
                 p[s["mask"] == 255] = 255
                 row[3 + j].imshow(colour_mask(p), interpolation="nearest")
@@ -294,13 +322,13 @@ def panels(args, out: Path):
                 union = (((y == 2) | (pr == 2)) & ok).sum()
                 row[3 + j].text(4, 14, f"IoU {inter / max(union, 1):.2f}", fontsize=6.5, color=TEXT,
                                 bbox=dict(facecolor="white", alpha=0.8, lw=0, pad=1.5))
-            row[6].imshow(preds["mid_all"][1], cmap="magma", vmin=0, vmax=np.log(3))
+            row[7].imshow(preds["mid_all"][1], cmap="magma", vmin=0, vmax=np.log(3))
             y, pr = s["mask"], preds["mid_all"][0]
             err = np.full(y.shape + (3,), 0.96)
             err[(y == 2) & (pr == 2)] = (0.0, 0.72, 0.58)      # hit: aqua
             err[(y == 2) & (pr != 2) & (y != 255)] = (0.93, 0.27, 0.28)  # missed flood: red
             err[(y != 2) & (pr == 2) & (y != 255)] = (0.95, 0.65, 0.0)   # false alarm: yellow
-            row[7].imshow(err, interpolation="nearest")
+            row[8].imshow(err, interpolation="nearest")
             row[0].set_ylabel(s["meta"]["event"], fontsize=8, color=TEXT2)
             for a in row:
                 a.set_xticks([]), a.set_yticks([])
@@ -351,12 +379,14 @@ def main():
     ap.add_argument("--metrics-only", action="store_true")
     ap.add_argument("--runs", default="runs")
     ap.add_argument("--set", nargs="*", default=[], help="config overrides, as in floodseg.train")
+    ap.add_argument("--otsu-threshold", type=float, default=-15.0, help="VV dB, used if no calibration file")
+    ap.add_argument("--otsu-calibration", default="results_full/otsu/calibration.json")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     if Path(a.csv).exists():
         metric_charts(Path(a.csv), out)
-    if Path(a.curves).exists():
+    if Path(a.curves).exists():   # a text file (first Kaggle runs) or a runs directory with metrics.csv
         training_curves(Path(a.curves), out)
     if not a.metrics_only:
         panels(a, out)
