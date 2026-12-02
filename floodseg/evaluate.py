@@ -1,33 +1,46 @@
 """Uncertainty and robustness benchmark.
 
-    python -m floodseg.evaluate --config configs/geoid_mid_fusion.yaml \
-        --ckpt runs/geoid_mid_seed{0,1,2,3,4}/best.pt --out results/mid
+    python -m floodseg.evaluate --config configs/geoid_full.yaml \
+        --ckpt runs_full/mid_all_seed{0,1,2}/best.pt --out results_full/mid_all
 
-For every uncertainty method x evaluation domain x input shift, computes segmentation
-quality (IoU flood / permanent / water) and reliability (ECE, NLL, Brier, AUROC of
-uncertainty for detecting errors, AURC, conformal coverage). Temperature and the conformal
-threshold are fitted on the in-distribution validation set only, so every other domain tests
-whether that calibration transfers.
+For every uncertainty method x evaluation domain x input shift, computes segmentation quality
+(IoU flood / permanent / water), reliability (ECE, NLL, Brier, AUROC of uncertainty for detecting
+errors, AURC and selective prediction at fixed coverages, conformal coverage), and per-chip counts
+(chips.csv.gz) from which scripts/summarize_results.py computes bootstrap confidence intervals and
+per-event IoU. Temperatures and conformal thresholds are fitted on the in-distribution validation set
+only, so every other domain tests whether that calibration transfers.
 
-Methods:  single (first checkpoint) | temp (single + temperature) | mcd (MC dropout on the
-first checkpoint, --mc passes) | ensemble (all checkpoints) | ensemble_temp
-Writes results.csv (one row per method, domain, shift) and calibration.json.
+Methods (each batch is loaded once and every model is run once; methods reuse those logits):
+    single         each checkpoint on its own (one row per seed)
+    temp           single + its own temperature
+    mcd            MC dropout (--mc passes) on the first checkpoint
+    ensemble       mean of all checkpoints' softmax
+    ensemble_temp  same with each member's temperature
+    otsu_global / otsu_chip   non-learned SAR baseline (floodseg.baselines), no checkpoint needed
+Writes results.csv (one row per method, seed, domain, shift), chips.csv.gz and calibration.json.
 """
 from __future__ import annotations
 
 import argparse
 import json
+from collections import defaultdict
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import torch
+import torch.nn.functional as F
 
+from .baselines import OtsuBaseline
 from .data.common import set_s2_stats
 from .data.registry import build_dataset
-from .models.fusion import build_model
+from .models.fusion import build_model, enable_mc_dropout
 from .shifts import DEFAULT_SHIFTS, apply_shift
 from .train import load_config, loader, to_device
-from .uncertainty import PixelAccumulator, TemperatureScaler, conformal_threshold, predict_samples, scores_from_samples
+from .uncertainty import PixelAccumulator, TemperatureScaler, conformal_threshold, scores_from_samples
+
+MODEL_METHODS = ["single", "temp", "mcd", "ensemble", "ensemble_temp"]
+BASELINES = ["otsu_global", "otsu_chip"]
 
 
 def load_models(paths, device):
@@ -42,53 +55,123 @@ def load_models(paths, device):
     return models, cfg
 
 
-def subsample(ds, n, seed=0):
-    """Keep a fixed random sample of n chips (sorted, so every run sees the same chips in the same order)."""
-    if not n or not hasattr(ds, "samples") or len(ds.samples) <= n:
+def sample_key(ds, i):
+    """(event activation, tile, x, y) of sample i without loading it (GEOIDFlood or GEOIDChips)."""
+    s = ds.samples[i]
+    if isinstance(s[0], tuple):          # GEOIDFlood: ((label_id, x, y, size), rows)
+        lid, x, y, _ = s[0]
+    elif isinstance(s[-1], dict):        # GEOIDChips: (shard, j, meta)
+        lid, x, y = s[-1]["label_id"], s[-1]["x"], s[-1]["y"]
+    else:
+        return ("all", str(i), 0, 0)
+    return (lid.split("-")[0], lid.replace("_label", ""), int(x), int(y))
+
+
+def subsample(ds, n, seed=0, grid=None):
+    """Fixed, reproducible chip sample. grid: keep only chips on a non-overlapping grid of that size
+    (GEOID-Flood metadata lists 256 px chips at stride 128, so neighbours overlap by half).
+    n: at most n chips, spread evenly over CEMS events (water-filling), so per-event results and
+    event-level bootstraps have enough chips for small events too."""
+    if not hasattr(ds, "samples"):
         return ds
-    import numpy as np
-    keep = np.sort(np.random.default_rng(seed).choice(len(ds.samples), n, replace=False))
-    ds.samples = [ds.samples[i] for i in keep]
+    idx = list(range(len(ds.samples)))
+    if grid:
+        idx = [i for i in idx if sample_key(ds, i)[2] % grid == 0 and sample_key(ds, i)[3] % grid == 0]
+    if n and len(idx) > n:
+        rng = np.random.default_rng(seed)
+        by_ev = defaultdict(list)
+        for i in idx:
+            by_ev[sample_key(ds, i)[0]].append(i)
+        quota, left, evs = {}, n, sorted(by_ev, key=lambda e: len(by_ev[e]))
+        for k, e in enumerate(evs):
+            quota[e] = min(len(by_ev[e]), left // (len(evs) - k))
+            left -= quota[e]
+        idx = sorted(int(j) for e in evs for j in rng.choice(by_ev[e], quota[e], replace=False))
+    ds.samples = [ds.samples[i] for i in idx]
     return ds
 
 
 @torch.no_grad()
-def collect_logits(model, dl, device, max_pixels=500_000):
-    L, Y, n = [], [], 0
-    for b in dl:
-        b = to_device(b, device)
-        out = model(b)
-        C = out.shape[1]
-        lg = out.permute(0, 2, 3, 1).reshape(-1, C)
-        y = b["mask"].reshape(-1)
-        keep = torch.nonzero(y != 255).flatten()
-        if len(keep) > 50_000:
-            keep = keep[torch.randperm(len(keep), device=keep.device)[:50_000]]
-        L.append(lg[keep].cpu()); Y.append(y[keep].cpu()); n += len(keep)
-        if n >= max_pixels:
-            break
-    return torch.cat(L), torch.cat(Y)
+def forward_all(models, batch):
+    out = []
+    for m in models:
+        m.eval()
+        out.append(m(batch).float())
+    return out
 
 
-def run_domain(models, dl, device, method, T, mc, shift, n_classes, q, max_batches=None):
-    acc = PixelAccumulator(n_classes)
-    use = models[:1] if method in ("single", "temp", "mcd") else models
-    temp = T if method in ("temp", "ensemble_temp") else 1.0
+@torch.no_grad()
+def method_probs(models, logits, batch, temps, method, mc):
+    """dict name -> (S, B, C, H, W) probability samples for one method (several names for per-seed rows)."""
+    if method == "single":
+        return {f"seed{k}": F.softmax(lg, 1)[None] for k, lg in enumerate(logits)}
+    if method == "temp":
+        return {f"seed{k}": F.softmax(lg / temps[k], 1)[None] for k, lg in enumerate(logits)}
+    if method == "ensemble":
+        return {"all": torch.stack([F.softmax(lg, 1) for lg in logits])}
+    if method == "ensemble_temp":
+        return {"all": torch.stack([F.softmax(lg / temps[k], 1) for k, lg in enumerate(logits)])}
+    if method == "mcd":
+        m = models[0]
+        enable_mc_dropout(m)
+        p = torch.stack([F.softmax(m(batch).float(), 1) for _ in range(mc)])
+        m.eval()
+        return {"seed0": p}
+    raise ValueError(method)
+
+
+def chip_rows(scores, mask, meta, tag):
+    """Per-chip pixel counts for bootstraps and per-event IoU."""
+    pred = scores["mean"].argmax(1)
+    y = mask
+    valid = y != 255
+    rows = []
+    ent = scores["entropy"]
+    for b in range(y.shape[0]):
+        v = valid[b]
+        nv = int(v.sum())
+        if nv == 0:
+            continue
+        p, t = pred[b][v], y[b][v]
+        pf, tf = p == 2, t == 2
+        pw, tw = p > 0, t > 0
+        rows.append({**tag, "chip": meta[b].get("chip"), "event": meta[b].get("event", ""),
+                     "n_valid": nv, "n_wrong": int((p != t).sum()),
+                     "tp_f": int((pf & tf).sum()), "fp_f": int((pf & ~tf).sum()), "fn_f": int((~pf & tf).sum()),
+                     "tp_w": int((pw & tw).sum()), "fp_w": int((pw & ~tw).sum()), "fn_w": int((~pw & tw).sum()),
+                     "mean_entropy": float(ent[b][v].mean())})
+    return rows
+
+
+def evaluate_loader(dl, device, shift, models, methods, temps, mc, otsu, C, max_batches, tag):
+    """One pass over a loader: every method updates its own accumulator. Returns {(method, seed): acc}, chip rows."""
+    accs, chips = {}, []
     for i, b in enumerate(dl):
         b = apply_shift(to_device(b, device), shift)
-        p = predict_samples(use, b, mc=mc if method == "mcd" else 1, temperature=temp)
-        acc.add(scores_from_samples(p), b["mask"])
+        logits = forward_all(models, b) if models else []
+        for meth in methods:
+            if meth in BASELINES:
+                outs = {"none": otsu.predict(b, per_chip=meth == "otsu_chip")[None]}
+            else:
+                outs = method_probs(models, logits, b, temps, meth, mc)
+            for seed, p in outs.items():
+                sc = scores_from_samples(p)
+                key = (meth, seed)
+                if key not in accs:
+                    accs[key] = PixelAccumulator(C)
+                accs[key].add(sc, b["mask"])
+                chips += chip_rows(sc, b["mask"], b["meta"], {**tag, "shift": shift, "method": meth, "seed": seed})
         if max_batches and i + 1 >= max_batches:
             break
-    return acc
+    return accs, chips
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", required=True, help="config with data.val (ID calibration) and data.eval domains")
-    ap.add_argument("--ckpt", nargs="+", required=True)
+    ap.add_argument("--ckpt", nargs="*", default=[], help="checkpoints (seeds of one model); none = baselines only")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--methods", nargs="*", default=["single", "temp", "mcd", "ensemble", "ensemble_temp"])
+    ap.add_argument("--methods", nargs="*", default=MODEL_METHODS)
     ap.add_argument("--shifts", nargs="*", default=DEFAULT_SHIFTS)
     ap.add_argument("--mc", type=int, default=10)
     ap.add_argument("--alpha", type=float, default=0.1, help="conformal miscoverage target")
@@ -96,32 +179,53 @@ def main(argv=None):
     ap.add_argument("--num-workers", type=int, default=4)
     ap.add_argument("--max-batches", type=int, default=None, help="cap per domain (quick runs)")
     ap.add_argument("--max-chips", type=int, default=None,
-                    help="evaluate a fixed random sample of at most this many chips per domain (same sample for every "
-                         "model, shift and method), spread over all events instead of the first chips")
+                    help="evaluate a fixed sample of at most this many chips per domain, spread evenly over events "
+                         "(same sample for every model, shift and method)")
+    ap.add_argument("--grid", type=int, default=None, help="only chips on a non-overlapping grid (e.g. 256)")
+    ap.add_argument("--val-chips", type=int, default=1000, help="validation chips for temperature / conformal fits")
     ap.add_argument("--set", nargs="*", default=[])
     a = ap.parse_args(argv)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     cfg = load_config(a.config, a.set)
-    models, train_cfg = load_models(a.ckpt, device)
+    models, train_cfg = load_models(a.ckpt, device) if a.ckpt else ([], cfg)
     # normalise S2 exactly as the checkpoints were trained (older runs used the built-in defaults)
     if train_cfg["data"].get("s2_stats"):
         set_s2_stats(**train_cfg["data"]["s2_stats"])
     C = cfg["model"].get("n_classes", 3)
-    methods = [m for m in a.methods if len(models) > 1 or not m.startswith("ensemble")]
+    methods = [m for m in a.methods if m in BASELINES or (models and (len(models) > 1 or not m.startswith("ensemble")))]
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
 
     # calibration on the in-distribution validation set
-    val_dl = loader(subsample(build_dataset(cfg["data"]["val"][0], False), a.max_chips), a.batch_size, False,
-                    a.num_workers, device)
-    T = TemperatureScaler().fit(*collect_logits(models[0], val_dl, device))
-    qs = {}
-    for meth in methods:
-        acc = run_domain(models, val_dl, device, meth, T, a.mc, "clean", C, None, a.max_batches)
-        qs[meth] = conformal_threshold(acc.true_class_probs(), a.alpha)
-    (out / "calibration.json").write_text(json.dumps({"temperature": T, "conformal_q": qs, "alpha": a.alpha}, indent=2))
-    print(f"temperature {T:.3f}; conformal q {qs}")
+    val_ds = subsample(build_dataset(cfg["data"]["val"][0], False), a.val_chips, grid=a.grid)
+    val_dl = loader(val_ds, a.batch_size, False, a.num_workers, device)
+    temps = []
+    for m in models:
+        L, Y, n = [], [], 0
+        with torch.no_grad():
+            for b in val_dl:
+                b = to_device(b, device)
+                lg = m(b).float().permute(0, 2, 3, 1).reshape(-1, C)
+                y = b["mask"].reshape(-1)
+                keep = torch.nonzero(y != 255).flatten()
+                keep = keep[torch.randperm(len(keep), device=keep.device)[:50_000]]
+                L.append(lg[keep].cpu()); Y.append(y[keep].cpu()); n += len(keep)
+                if n >= 500_000:
+                    break
+        temps.append(TemperatureScaler().fit(torch.cat(L), torch.cat(Y)))
+    otsu = OtsuBaseline()
+    if any(m in BASELINES for m in methods):
+        for b in val_dl:
+            otsu.update_fit(to_device(b, device))
+        otsu.finish_fit()
+    accs, _ = evaluate_loader(val_dl, device, "clean", models, methods, temps, a.mc, otsu, C, a.max_batches,
+                              {"domain": "val"})
+    qs = {f"{m}/{s}": conformal_threshold(acc.true_class_probs(), a.alpha) for (m, s), acc in accs.items()}
+    (out / "calibration.json").write_text(json.dumps(
+        {"temperatures": temps, "conformal_q": qs, "alpha": a.alpha, "otsu_global_db": otsu.global_t,
+         "checkpoints": a.ckpt, "val_chips": len(val_ds)}, indent=2))
+    print(f"temperatures {[round(t, 3) for t in temps]}; otsu threshold {otsu.global_t}", flush=True)
 
-    rows = []
+    rows, chips = [], []
     for entry in cfg["data"]["eval"]:
         try:
             ds = build_dataset(entry, False)
@@ -131,17 +235,21 @@ def main(argv=None):
         if len(ds) == 0:
             print(f"skip eval domain {ds.domain}: no chips found")
             continue
-        ds = subsample(ds, a.max_chips)
+        ds = subsample(ds, a.max_chips, grid=a.grid)
         dl = loader(ds, a.batch_size, False, a.num_workers, device)
         for shift in a.shifts:
-            for meth in methods:
-                res = run_domain(models, dl, device, meth, T, a.mc, shift, C, qs[meth], a.max_batches).result(qs[meth])
-                rows.append({"domain": ds.domain, "shift": shift, "method": meth, "n_chips": len(ds), **res})
-                print(f"{ds.domain:28s} {shift:14s} {meth:14s} iou_flood {res.get('iou_flood', float('nan')):.3f} "
-                      f"ece {res.get('ece', float('nan')):.3f} auroc_err {res.get('auroc_err_entropy', float('nan')):.3f}",
-                      flush=True)
+            accs, ch = evaluate_loader(dl, device, shift, models, methods, temps, a.mc, otsu, C, a.max_batches,
+                                       {"domain": ds.domain})
+            chips += ch
+            for (meth, seed), acc in accs.items():
+                res = acc.result(qs.get(f"{meth}/{seed}"))
+                rows.append({"domain": ds.domain, "shift": shift, "method": meth, "seed": seed, "n_chips": len(ds), **res})
+                print(f"{ds.domain:22s} {shift:12s} {meth:13s} {seed:5s} iou_flood {res.get('iou_flood', float('nan')):.3f} "
+                      f"ece {res.get('ece', float('nan')):.3f} auroc_err {res.get('auroc_err_entropy', float('nan')):.3f} "
+                      f"iou_flood@80%cov {res.get('iou_flood_cov80', float('nan')):.3f}", flush=True)
             pd.DataFrame(rows).to_csv(out / "results.csv", index=False)
-    print(f"wrote {out / 'results.csv'}")
+            pd.DataFrame(chips).to_csv(out / "chips.csv.gz", index=False)
+    print(f"wrote {out / 'results.csv'} and chips.csv.gz")
 
 
 if __name__ == "__main__":

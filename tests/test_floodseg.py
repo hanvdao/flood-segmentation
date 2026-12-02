@@ -118,4 +118,40 @@ def test_train_and_evaluate_end_to_end(geoid_root, tmp_path):
 
     df = pd.read_csv(out / "results.csv")
     assert set(df["method"]) == {"single", "temp", "mcd", "ensemble", "ensemble_temp"}
-    assert len(df) == 3 * 5 and df["ece"].between(0, 1).all()
+    # single and temp give one row per seed: (2 + 2 + 1 + 1 + 1) rows per shift
+    assert len(df) == 3 * 7 and df["ece"].between(0, 1).all()
+    assert {"iou_flood_cov80", "risk_cov90", "rc_curve"} <= set(df.columns)
+    ch = pd.read_csv(out / "chips.csv.gz")
+    assert {"tp_f", "fp_f", "fn_f", "event", "mean_entropy", "seed"} <= set(ch.columns) and len(ch) > 0
+    # Otsu baseline runs without checkpoints
+    evaluate.main(["--config", "configs/smoke.yaml", "--out", str(tmp_path / "otsu"), "--methods", "otsu_global",
+                   "otsu_chip", "--batch-size", "2", "--num-workers", "0", "--max-batches", "2", "--shifts", "clean",
+                   "--set", *sets])
+    df = pd.read_csv(tmp_path / "otsu" / "results.csv")
+    assert set(df["method"]) == {"otsu_global", "otsu_chip"} and df["iou_flood"].notna().all()
+
+
+def test_chip_shards_match_tiles(geoid_root, tmp_path):
+    from floodseg.data.chips import GEOIDChips, write_shard
+
+    ds = GEOIDFlood(geoid_root, "train", train=False)
+    write_shard(tmp_path / "train_0000.npz", [ds.raw(i) for i in range(3)])
+    ch = GEOIDChips(str(tmp_path), "train", train=False)
+    assert len(ch) == 3
+    for i in range(3):
+        a, b = ds.load(i), ch.load(i)
+        assert a["meta"]["chip"] == b["meta"]["chip"] and np.array_equal(a["mask"], b["mask"])
+        assert a["avail"].tolist() == b["avail"].tolist()
+        for m in MODALITIES:
+            assert np.allclose(a[m], b[m], atol=2e-2), m
+    assert ch[0]["s1_post"].shape[0] == 2
+    # glob over several inputs, duplicates by name counted once
+    write_shard(tmp_path / "copy" / "train_0000.npz", [ds.raw(i) for i in range(3)])
+    assert len(GEOIDChips(str(tmp_path) + "/**/*.npz", "train")) == 3
+
+
+def test_subsample_spreads_events(geoid_root):
+    from floodseg.evaluate import subsample
+
+    ds = subsample(GEOIDFlood(geoid_root, "all", train=False), 4, grid=128)
+    assert 0 < len(ds) <= 4 and all(k[0][1] % 128 == 0 and k[0][2] % 128 == 0 for k in ds.samples)
