@@ -43,6 +43,29 @@ def read_window(path: Path, x: int, y: int, size: int) -> np.ndarray:
         return src.read(window=Window(x, y, size, size), boundless=True, fill_value=0).astype(np.float32)
 
 
+def from_raw(r: dict, domain: str) -> dict:
+    """Model sample (normalised modalities, avail flags, mask, meta) from raw() arrays."""
+    size = r["size"]
+    s = empty_sample(size, size)
+    for name in ("s1_post", "s1_pre"):
+        if r.get(name) is not None:
+            db, bad = linear_to_db(np.asarray(r[name], np.float32))
+            set_modality(s, name, norm_s1_db(db, bad))
+    if r.get("s2_pre") is not None:
+        set_modality(s, "s2_pre", norm_s2(np.asarray(r["s2_pre"], np.float32)))
+    if r.get("dem") is not None:
+        set_modality(s, "dem", dem_features(np.asarray(r["dem"], np.float32)))
+    if r.get("mask") is not None:
+        mask = np.asarray(r["mask"]).astype(np.int64)
+    else:
+        mask = np.full((size, size), IGNORE, np.int64)
+    mask[(mask < 0) | (mask > 2)] = IGNORE
+    s["mask"] = mask
+    s["meta"] = {"dataset": "geoid", "domain": domain, "event": r["event"],
+                 "chip": f"{r['label_id']}_{r['x']}_{r['y']}"}
+    return s
+
+
 class GEOIDFlood:
     def __init__(self, root: str | Path, split: str = "train", s1_product: str = "s1grd",
                  metadata: str = "data_tiles_s256_st128.csv", min_valid: float = 0.05,
@@ -59,7 +82,8 @@ class GEOIDFlood:
         self.root, self.s1, self.crop = Path(root), s1_product, crop
         self.train = (split == "train") if train is None else train
         self.domain = domain or f"geoid_{split}"
-        md = pd.read_csv(self.root / metadata)
+        # metadata: file name under root, or an already loaded DataFrame (scripts/prep_chips.py reuses one)
+        md = metadata if isinstance(metadata, pd.DataFrame) else pd.read_csv(self.root / metadata)
         if split != "all":
             md = md[md["split"] == split]
         md = md[md["modality"].isin([s1_product, "s2l2a", "dem"])]
@@ -103,30 +127,33 @@ class GEOIDFlood:
     def _path(self, label_id, modality, tile_id):
         return self.root / event_folder(label_id) / modality / f"{tile_id}.tif"
 
-    def load(self, i: int) -> dict:
+    def raw(self, i: int) -> dict:
+        """Unnormalised arrays of chip i, exactly as stored (S1 linear, S2 x10000, DEM metres, label).
+        A modality that is absent (or S2 above max_s2_cloud) is None. scripts/prep_chips.py saves these
+        to compact shards; from_raw() turns them into a model sample, so both paths match."""
         (label_id, x, y, size), rows = self.samples[i]
-        s = empty_sample(size, size)
+        out = {"label_id": label_id, "x": x, "y": y, "size": size, "event": event_folder(label_id)}
         for t, name in (("post", "s1_post"), ("pre", "s1_pre")):
             r = rows.get((self.s1, t))
-            if r is not None and self._path(label_id, self.s1, r.tile_id).exists():
-                db, bad = linear_to_db(read_window(self._path(label_id, self.s1, r.tile_id), x, y, size)[:2])
-                set_modality(s, name, norm_s1_db(db, bad))
+            p = self._path(label_id, self.s1, r.tile_id) if r is not None else None
+            out[name] = read_window(p, x, y, size)[:2] if p is not None and p.exists() else None
+        out["s2_pre"] = None
         r = rows.get(("s2l2a", "pre"))
         if r is not None and getattr(r, "cloud_cover", 0) <= self.max_s2_cloud:
             p = self._path(label_id, "s2l2a", r.tile_id)
             if p.exists():
                 a = read_window(p, x, y, size)
-                set_modality(s, "s2_pre", norm_s2(a[S2_SELECT] if a.shape[0] == 12 else a))
+                out["s2_pre"] = a[S2_SELECT] if a.shape[0] == 12 else a
+        out["dem"] = None
         r = rows.get(("dem", "static")) or rows.get(("dem", "pre")) or rows.get(("dem", "post"))
         if r is not None and self._path(label_id, "dem", r.tile_id).exists():
-            set_modality(s, "dem", dem_features(read_window(self._path(label_id, "dem", r.tile_id), x, y, size)[0]))
+            out["dem"] = read_window(self._path(label_id, "dem", r.tile_id), x, y, size)[0]
         lp = self.root / event_folder(label_id) / "label" / f"{label_id}.tif"
-        mask = read_window(lp, x, y, size)[0].astype(np.int64) if lp.exists() else np.full((size, size), IGNORE)
-        mask[(mask < 0) | (mask > 2)] = IGNORE
-        s["mask"] = mask
-        s["meta"] = {"dataset": "geoid", "domain": self.domain, "event": event_folder(label_id),
-                     "chip": f"{label_id}_{x}_{y}"}
-        return s
+        out["mask"] = read_window(lp, x, y, size)[0] if lp.exists() else None
+        return out
+
+    def load(self, i: int) -> dict:
+        return from_raw(self.raw(i), self.domain)
 
     def __getitem__(self, i):
         return finish(self.load(i), self.train, self.crop)

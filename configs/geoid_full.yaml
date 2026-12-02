@@ -1,0 +1,38 @@
+# Full-data run (Dec 2026): train on chips cut from every GEOID-Flood train tile (scripts/prep_chips.py),
+# Vietnam tiles never prepped. 3 models x 3 seeds, ResNet-18, same step budget as the first Kaggle runs.
+# scripts/run_experiments.sh full / full_eval list the commands.
+run_name: mid_all
+out_dir: runs_full
+data:
+  crop: 256
+  # measured by scripts/compute_stats.py on the Kaggle training subset (Nov 30); every run here retrains, so on
+  s2_stats:
+    mean: [0.0646, 0.0923, 0.0973, 0.1401, 0.2290, 0.2605, 0.2726, 0.2817, 0.2242, 0.1542]
+    std: [0.0757, 0.0783, 0.0930, 0.0888, 0.0983, 0.1115, 0.1176, 0.1155, 0.1080, 0.1013]
+  train:   # chips_in -> /kaggle/input (prep sessions attached as inputs); glob over all of them
+    - {name: chips, root: "chips_in/**/train_*.npz", split: train, exclude_tiles: data/subset/vietnam_tiles.txt}
+  val:
+    - {name: chips, root: "chips_in/**/val_*.npz", split: val, domain: geoid_val, exclude_tiles: data/subset/vietnam_tiles.txt}
+  eval:    # raw tiles downloaded by make_subset.py --only test vietnam heldout
+    - {name: geoid, root: data/geoid-flood, split: test, exclude_tiles: data/subset/vietnam_tiles.txt, domain: geoid_test_id}
+    - {name: geoid, root: data/geoid-flood-heldout, split: all, domain: geoid_heldout_2026}
+    - {name: geoid, root: data/geoid-flood, split: all, include_tiles: data/subset/vietnam_tiles.txt, domain: vietnam_geoid}
+model:
+  fusion: mid
+  modalities: [s1_post, s1_pre, s2_pre, dem]
+  encoder: resnet18
+  pretrained: true
+  n_classes: 3
+  dropout: 0.2
+train:
+  epochs: 25
+  batch_size: 16
+  lr: 3.0e-4
+  weight_decay: 1.0e-2
+  amp: true
+  num_workers: 2
+  modality_dropout: 0.25
+  class_weights: [1.0, 1.5, 3.0]
+  select_metric: iou_flood
+  max_steps_per_epoch: 400
+  max_val_batches: 140

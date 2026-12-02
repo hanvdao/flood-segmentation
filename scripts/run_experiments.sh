@@ -20,6 +20,26 @@ case "${1:-core}" in
       $E --ckpt runs/${r}_seed0/best.pt --methods single temp mcd --out results/$r
     done
     ;;
+  full)   # full-data rerun (configs/geoid_full.yaml): 3 models x 3 seeds, two at a time on Kaggle's 2 GPUs
+    F="python -m floodseg.train --config ${FULL_CFG:-configs/geoid_full.yaml}"
+    J=runs_full/jobs_train.txt; mkdir -p runs_full
+    : > $J
+    for s in 0 1 2; do echo "$F --seed $s --set run_name=mid_all model.fusion=mid ${EXTRA:-}" >> $J; done
+    for s in 0 1 2; do echo "$F --seed $s --set run_name=early_all model.fusion=early ${EXTRA:-}" >> $J; done
+    for s in 0 1 2; do echo "$F --seed $s --set run_name=s1_only model.fusion=early \"model.modalities=[s1_post,s1_pre]\" ${EXTRA:-}" >> $J; done
+    python scripts/run_queue.py $J --gpus ${GPUS:-0 1} --log runs_full/logs
+    ;;
+  full_eval)   # EVAL_ARGS default: 1000 non-overlapping chips per domain, spread over events
+    E="python -m floodseg.evaluate --config ${FULL_CFG:-configs/geoid_full.yaml} ${EVAL_ARGS:---max-chips 1000 --grid 256 --num-workers 2}"
+    J=results_full/jobs_eval.txt; mkdir -p results_full
+    : > $J
+    echo "$E --ckpt runs_full/mid_all_seed0/best.pt runs_full/mid_all_seed1/best.pt runs_full/mid_all_seed2/best.pt --out results_full/mid_all" >> $J
+    echo "$E --ckpt runs_full/early_all_seed0/best.pt runs_full/early_all_seed1/best.pt runs_full/early_all_seed2/best.pt --out results_full/early_all" >> $J
+    echo "$E --ckpt runs_full/s1_only_seed0/best.pt runs_full/s1_only_seed1/best.pt runs_full/s1_only_seed2/best.pt --out results_full/s1_only" >> $J
+    echo "$E --methods otsu_global otsu_chip --shifts clean s1_speckle drop_s1_pre --out results_full/otsu" >> $J
+    python scripts/run_queue.py $J --gpus ${GPUS:-0 1} --log results_full/logs
+    python scripts/summarize_results.py --results results_full --out results_full/summary
+    ;;
   core)   # RQ1: does fusion help, and which kind?
     $T --set run_name=s1_only model.fusion=early "model.modalities=[s1_post,s1_pre]"
     $T --set run_name=s1_dem  model.fusion=early "model.modalities=[s1_post,s1_pre,dem]"

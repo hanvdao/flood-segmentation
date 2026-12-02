@@ -116,8 +116,10 @@ class PixelAccumulator:
         for k in ("entropy", "mi", "maxprob"):
             s = np.concatenate(self.buf[k])
             out[f"auroc_err_{k}"] = auroc(s, wrong)
-        aurc, r90 = risk_coverage(np.concatenate(self.buf["entropy"]), wrong)
+        ent = np.concatenate(self.buf["entropy"])
+        aurc, r90 = risk_coverage(ent, wrong)
         out["aurc"], out["risk_at_90cov"] = aurc, r90
+        out.update(selective(ent, pred, y, wrong, self.C))
         if conformal_q is not None:
             sets = p >= 1 - conformal_q
             out["conformal_coverage"] = float(sets[np.arange(len(y)), y].mean())
@@ -158,6 +160,27 @@ def risk_coverage(uncertainty, wrong) -> tuple[float, float]:
     w = np.asarray(wrong, float)[order]
     risk = np.cumsum(w) / np.arange(1, len(w) + 1)
     return float(risk.mean()), float(risk[int(0.9 * (len(w) - 1))])
+
+
+def selective(uncertainty, pred, y, wrong, n_classes: int = 3, coverages=(0.5, 0.7, 0.8, 0.9, 0.95)) -> dict:
+    """Selective prediction: keep the most confident fraction of pixels (by entropy) and score only those.
+    Returns error rate and flood IoU at each coverage, plus a 20-point risk-coverage curve (JSON) for plots."""
+    import json
+
+    order = np.argsort(uncertainty, kind="stable")
+    n = len(order)
+    out = {}
+    for c in coverages:
+        k = order[: max(1, int(c * n))]
+        p, t = pred[k], y[k]
+        tp = ((p == 2) & (t == 2)).sum(); fp = ((p == 2) & (t != 2)).sum(); fn = ((p != 2) & (t == 2)).sum()
+        out[f"risk_cov{int(c * 100)}"] = float(np.mean(wrong[k]))
+        out[f"iou_flood_cov{int(c * 100)}"] = float(tp / (tp + fp + fn)) if tp + fp + fn else float("nan")
+    w = np.asarray(wrong, float)[order]
+    risk = np.cumsum(w) / np.arange(1, n + 1)
+    pts = np.linspace(0.05, 1.0, 20)
+    out["rc_curve"] = json.dumps([round(float(risk[max(0, int(c * n) - 1)]), 5) for c in pts])
+    return out
 
 
 def conformal_threshold(p_true: np.ndarray, alpha: float = 0.1) -> float:
