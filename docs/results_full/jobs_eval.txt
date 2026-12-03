@@ -1,0 +1,4 @@
+python -m floodseg.evaluate --config configs/geoid_full.yaml --max-chips 1000 --grid 256 --num-workers 2 --ckpt runs_full/mid_all_seed0/best.pt runs_full/mid_all_seed1/best.pt runs_full/mid_all_seed2/best.pt --out results_full/mid_all
+python -m floodseg.evaluate --config configs/geoid_full.yaml --max-chips 1000 --grid 256 --num-workers 2 --ckpt runs_full/early_all_seed0/best.pt runs_full/early_all_seed1/best.pt runs_full/early_all_seed2/best.pt --out results_full/early_all
+python -m floodseg.evaluate --config configs/geoid_full.yaml --max-chips 1000 --grid 256 --num-workers 2 --ckpt runs_full/s1_only_seed0/best.pt runs_full/s1_only_seed1/best.pt runs_full/s1_only_seed2/best.pt --out results_full/s1_only
+python -m floodseg.evaluate --config configs/geoid_full.yaml --max-chips 1000 --grid 256 --num-workers 2 --methods otsu_global otsu_chip --shifts clean s1_speckle drop_s1_pre --out results_full/otsu

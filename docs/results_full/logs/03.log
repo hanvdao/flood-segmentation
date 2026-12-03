@@ -1,0 +1,20 @@
+temperatures []; otsu threshold -11.7
+geoid_test_id          clean        otsu_global   none  iou_flood 0.151 ece 0.150 auroc_err 0.724 iou_flood@80%cov 0.000
+geoid_test_id          clean        otsu_chip     none  iou_flood 0.117 ece 0.408 auroc_err 0.634 iou_flood@80%cov 0.000
+geoid_test_id          s1_speckle   otsu_global   none  iou_flood 0.097 ece 0.232 auroc_err 0.741 iou_flood@80%cov 0.000
+geoid_test_id          s1_speckle   otsu_chip     none  iou_flood 0.093 ece 0.411 auroc_err 0.670 iou_flood@80%cov 0.000
+geoid_test_id          drop_s1_pre  otsu_global   none  iou_flood 0.126 ece 0.208 auroc_err 0.949 iou_flood@80%cov 0.094
+geoid_test_id          drop_s1_pre  otsu_chip     none  iou_flood 0.060 ece 0.447 auroc_err 0.941 iou_flood@80%cov 0.043
+geoid_heldout_2026     clean        otsu_global   none  iou_flood 0.297 ece 0.139 auroc_err 0.707 iou_flood@80%cov 0.000
+geoid_heldout_2026     clean        otsu_chip     none  iou_flood 0.240 ece 0.386 auroc_err 0.591 iou_flood@80%cov 0.000
+geoid_heldout_2026     s1_speckle   otsu_global   none  iou_flood 0.200 ece 0.233 auroc_err 0.715 iou_flood@80%cov 0.000
+geoid_heldout_2026     s1_speckle   otsu_chip     none  iou_flood 0.191 ece 0.392 auroc_err 0.631 iou_flood@80%cov 0.000
+geoid_heldout_2026     drop_s1_pre  otsu_global   none  iou_flood 0.308 ece 0.141 auroc_err 0.897 iou_flood@80%cov 0.396
+geoid_heldout_2026     drop_s1_pre  otsu_chip     none  iou_flood 0.117 ece 0.395 auroc_err 0.910 iou_flood@80%cov 0.184
+vietnam_geoid          clean        otsu_global   none  iou_flood 0.302 ece 0.097 auroc_err 0.722 iou_flood@80%cov 0.000
+vietnam_geoid          clean        otsu_chip     none  iou_flood 0.202 ece 0.343 auroc_err 0.619 iou_flood@80%cov 0.000
+vietnam_geoid          s1_speckle   otsu_global   none  iou_flood 0.208 ece 0.152 auroc_err 0.756 iou_flood@80%cov 0.000
+vietnam_geoid          s1_speckle   otsu_chip     none  iou_flood 0.162 ece 0.354 auroc_err 0.664 iou_flood@80%cov 0.000
+vietnam_geoid          drop_s1_pre  otsu_global   none  iou_flood 0.227 ece 0.165 auroc_err 0.900 iou_flood@80%cov 0.000
+vietnam_geoid          drop_s1_pre  otsu_chip     none  iou_flood 0.119 ece 0.406 auroc_err 0.939 iou_flood@80%cov 0.060
+wrote results_full/otsu/results.csv and chips.csv.gz

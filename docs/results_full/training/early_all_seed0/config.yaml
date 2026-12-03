@@ -1,0 +1,79 @@
+data:
+  crop: 256
+  eval:
+  - domain: geoid_test_id
+    exclude_tiles: data/subset/vietnam_tiles.txt
+    name: geoid
+    root: data/geoid-flood
+    split: test
+  - domain: geoid_heldout_2026
+    name: geoid
+    root: data/geoid-flood-heldout
+    split: all
+  - domain: vietnam_geoid
+    include_tiles: data/subset/vietnam_tiles.txt
+    name: geoid
+    root: data/geoid-flood
+    split: all
+  s2_stats:
+    mean:
+    - 0.0646
+    - 0.0923
+    - 0.0973
+    - 0.1401
+    - 0.229
+    - 0.2605
+    - 0.2726
+    - 0.2817
+    - 0.2242
+    - 0.1542
+    std:
+    - 0.0757
+    - 0.0783
+    - 0.093
+    - 0.0888
+    - 0.0983
+    - 0.1115
+    - 0.1176
+    - 0.1155
+    - 0.108
+    - 0.1013
+  train:
+  - exclude_tiles: data/subset/vietnam_tiles.txt
+    name: chips
+    root: chips_in/**/train_*.npz
+    split: train
+  val:
+  - domain: geoid_val
+    exclude_tiles: data/subset/vietnam_tiles.txt
+    name: chips
+    root: chips_in/**/val_*.npz
+    split: val
+model:
+  dropout: 0.2
+  encoder: resnet18
+  fusion: early
+  modalities:
+  - s1_post
+  - s1_pre
+  - s2_pre
+  - dem
+  n_classes: 3
+  pretrained: true
+out_dir: runs_full
+run_name: early_all
+train:
+  amp: true
+  batch_size: 16
+  class_weights:
+  - 1.0
+  - 1.5
+  - 3.0
+  epochs: 25
+  lr: 0.0003
+  max_steps_per_epoch: 400
+  max_val_batches: 140
+  modality_dropout: 0.25
+  num_workers: 2
+  select_metric: iou_flood
+  weight_decay: 0.01
