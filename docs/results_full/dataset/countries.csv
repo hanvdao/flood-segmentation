@@ -1,0 +1,72 @@
+country,test,train,val,total
+Spain,562,378,0,940
+France,50,684,142,876
+United States,0,640,134,774
+Italy,185,531,29,745
+Germany,284,447,0,731
+Australia,170,444,85,699
+Iran,36,428,9,473
+Cameroon,0,451,0,451
+Greece,10,387,19,416
+Viet Nam,62,305,16,383
+Mexico,1,345,0,346
+Mozambique,0,111,226,337
+Ireland,54,279,0,333
+United Kingdom,0,306,0,306
+Norway,52,103,101,256
+Madagascar,0,243,0,243
+Pakistan,15,208,0,223
+Uganda,177,36,0,213
+Poland,0,186,0,186
+ Czechia,0,186,0,186
+Albania,76,99,0,175
+Bosnia and Herzegovina,117,30,0,147
+Slovakia,0,66,74,140
+Sweden,123,10,0,133
+Peru,4,84,27,115
+Bolivia,5,66,41,112
+Belgium,0,79,18,97
+Slovenia,84,0,0,84
+Romania,51,24,0,75
+Croatia,69,0,0,69
+Latvia,0,64,0,64
+Finland,17,46,0,63
+Guyana,60,0,0,60
+Togo,56,0,0,56
+Moldova,0,52,0,52
+ Ukraine,0,52,0,52
+ Romania,0,52,0,52
+ Montenegro,33,14,0,47
+Ukraine,0,47,0,47
+Nigeria,0,18,25,43
+Sri Lanka,3,35,2,40
+Ecuador,8,30,0,38
+Suriname,0,37,0,37
+ Netherlands,0,36,0,36
+Tunisia,0,34,0,34
+Colombia,2,23,8,33
+Zimbabwe,22,10,0,32
+Belize,0,0,32,32
+Niger,0,20,8,28
+Timor-Leste,0,26,0,26
+Portugal,24,0,0,24
+Hungary,0,22,0,22
+ Slovakia,0,22,0,22
+ Austria,0,22,0,22
+Austria,0,4,18,22
+ Croatia,21,0,0,21
+ Sweden,0,19,0,19
+Malawi,18,0,0,18
+Libya,2,11,2,15
+Nicaragua,12,1,0,13
+Lithuania,0,12,0,12
+Kosovo,0,7,0,7
+Netherlands,0,7,0,7
+Panama,0,0,6,6
+North Macedonia,0,6,0,6
+Djibouti,0,5,0,5
+Brazil,0,5,0,5
+Sudan,4,0,0,4
+Iraq,0,3,0,3
+Tajikistan,2,0,0,2
+Afghanistan,0,1,0,1

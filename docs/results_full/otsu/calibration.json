@@ -1,0 +1,11 @@
+{
+  "temperatures": [],
+  "conformal_q": {
+    "otsu_global/none": 0.9900000002235174,
+    "otsu_chip/none": 0.9900000002235174
+  },
+  "alpha": 0.1,
+  "otsu_global_db": -11.7,
+  "checkpoints": [],
+  "val_chips": 1000
+}

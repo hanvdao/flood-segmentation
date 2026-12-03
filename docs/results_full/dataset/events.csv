@@ -1,0 +1,220 @@
+split,activation,chips,tiles
+train,EMSR151,79,40
+train,EMSR165,98,49
+train,EMSR166,50,25
+train,EMSR167,12,6
+train,EMSR174,6,3
+train,EMSR176,74,37
+train,EMSR184,282,141
+train,EMSR188,111,56
+train,EMSR192,6,3
+train,EMSR199,80,40
+train,EMSR203,572,286
+train,EMSR205,38,19
+train,EMSR228,40,20
+train,EMSR231,70,35
+train,EMSR258,80,40
+train,EMSR260,4,2
+train,EMSR265,333,167
+train,EMSR267,24,12
+train,EMSR268,38,19
+train,EMSR271,64,32
+train,EMSR277,48,24
+train,EMSR283,47,24
+train,EMSR286,43,22
+train,EMSR287,22,11
+train,EMSR293,14,7
+train,EMSR319,56,28
+train,EMSR323,16,8
+train,EMSR324,8,4
+train,EMSR326,149,75
+train,EMSR329,10,5
+train,EMSR332,240,120
+train,EMSR342,80,40
+train,EMSR352,400,200
+train,EMSR388,80,40
+train,EMSR410,6,3
+train,EMSR413,8,4
+train,EMSR414,8,4
+train,EMSR416,38,19
+train,EMSR419,20,10
+train,EMSR422,10,5
+train,EMSR424,226,113
+train,EMSR429,163,82
+train,EMSR431,4,2
+train,EMSR437,74,37
+train,EMSR442,42,21
+train,EMSR444,38,19
+train,EMSR445,80,40
+train,EMSR465,80,40
+train,EMSR471,80,40
+train,EMSR479,102,51
+train,EMSR485,8,4
+train,EMSR486,22,11
+train,EMSR487,10,5
+train,EMSR488,2,1
+train,EMSR492,16,8
+train,EMSR498,16,8
+train,EMSR504,50,25
+train,EMSR507,14,7
+train,EMSR517,153,77
+train,EMSR518,6,3
+train,EMSR548,26,13
+train,EMSR550,22,11
+train,EMSR551,6,3
+train,EMSR554,26,13
+train,EMSR559,80,40
+train,EMSR568,92,46
+train,EMSR569,20,10
+train,EMSR577,48,24
+train,EMSR629,28,14
+train,EMSR631,10,5
+train,EMSR634,42,21
+train,EMSR640,44,22
+train,EMSR644,24,12
+train,EMSR646,12,6
+train,EMSR659,22,11
+train,EMSR663,6,3
+train,EMSR664,52,26
+train,EMSR692,160,80
+train,EMSR697,52,26
+train,EMSR698,78,39
+train,EMSR712,30,15
+train,EMSR728,188,94
+train,EMSR753,4,2
+train,EMSR755,16,8
+train,EMSR756,191,96
+train,EMSR761,2,1
+train,EMSR762,78,39
+train,EMSR771,80,40
+train,EMSR772,234,117
+train,EMSR773,154,77
+train,EMSR774,171,86
+train,EMSR779,240,120
+train,EMSR783,26,13
+train,EMSR789,50,25
+train,EMSR794,3,2
+train,EMSR797,6,3
+train,EMSR799,74,37
+train,EMSR838,160,80
+train,EMSR850,34,17
+train,EMSR851,32,16
+train,EMSR853,14,7
+val,EMSR199,54,27
+val,EMSR203,108,54
+val,EMSR251,97,49
+val,EMSR286,16,8
+val,EMSR292,38,19
+val,EMSR314,6,3
+val,EMSR333,18,9
+val,EMSR342,32,16
+val,EMSR411,16,8
+val,EMSR419,12,6
+val,EMSR431,2,1
+val,EMSR471,16,8
+val,EMSR504,22,11
+val,EMSR550,6,3
+val,EMSR554,16,8
+val,EMSR557,10,5
+val,EMSR562,10,5
+val,EMSR586,4,2
+val,EMSR639,64,32
+val,EMSR650,212,106
+val,EMSR683,14,7
+val,EMSR696,4,2
+val,EMSR706,102,51
+val,EMSR757,52,26
+val,EMSR764,28,14
+val,EMSR788,2,1
+val,EMSR799,77,39
+geoid_test_id (eval sample),EMSR162,12,2
+geoid_test_id (eval sample),EMSR187,14,5
+geoid_test_id (eval sample),EMSR192,14,5
+geoid_test_id (eval sample),EMSR199,13,4
+geoid_test_id (eval sample),EMSR215,13,5
+geoid_test_id (eval sample),EMSR238,13,4
+geoid_test_id (eval sample),EMSR261,14,5
+geoid_test_id (eval sample),EMSR273,14,4
+geoid_test_id (eval sample),EMSR275,14,5
+geoid_test_id (eval sample),EMSR279,14,4
+geoid_test_id (eval sample),EMSR280,14,5
+geoid_test_id (eval sample),EMSR283,13,4
+geoid_test_id (eval sample),EMSR286,9,2
+geoid_test_id (eval sample),EMSR293,13,5
+geoid_test_id (eval sample),EMSR327,4,2
+geoid_test_id (eval sample),EMSR329,13,5
+geoid_test_id (eval sample),EMSR342,14,5
+geoid_test_id (eval sample),EMSR349,14,4
+geoid_test_id (eval sample),EMSR358,14,5
+geoid_test_id (eval sample),EMSR388,14,5
+geoid_test_id (eval sample),EMSR397,14,5
+geoid_test_id (eval sample),EMSR417,14,5
+geoid_test_id (eval sample),EMSR419,14,5
+geoid_test_id (eval sample),EMSR422,14,5
+geoid_test_id (eval sample),EMSR438,14,4
+geoid_test_id (eval sample),EMSR441,13,5
+geoid_test_id (eval sample),EMSR446,14,5
+geoid_test_id (eval sample),EMSR456,13,4
+geoid_test_id (eval sample),EMSR467,14,5
+geoid_test_id (eval sample),EMSR468,14,5
+geoid_test_id (eval sample),EMSR470,14,5
+geoid_test_id (eval sample),EMSR480,13,5
+geoid_test_id (eval sample),EMSR483,14,5
+geoid_test_id (eval sample),EMSR485,4,1
+geoid_test_id (eval sample),EMSR501,14,5
+geoid_test_id (eval sample),EMSR502,14,5
+geoid_test_id (eval sample),EMSR504,14,4
+geoid_test_id (eval sample),EMSR511,14,5
+geoid_test_id (eval sample),EMSR514,14,5
+geoid_test_id (eval sample),EMSR517,13,4
+geoid_test_id (eval sample),EMSR550,14,5
+geoid_test_id (eval sample),EMSR555,14,5
+geoid_test_id (eval sample),EMSR557,13,4
+geoid_test_id (eval sample),EMSR561,14,5
+geoid_test_id (eval sample),EMSR567,14,5
+geoid_test_id (eval sample),EMSR570,13,5
+geoid_test_id (eval sample),EMSR572,14,5
+geoid_test_id (eval sample),EMSR586,14,5
+geoid_test_id (eval sample),EMSR637,14,5
+geoid_test_id (eval sample),EMSR662,13,5
+geoid_test_id (eval sample),EMSR665,13,5
+geoid_test_id (eval sample),EMSR668,13,5
+geoid_test_id (eval sample),EMSR680,13,4
+geoid_test_id (eval sample),EMSR683,13,5
+geoid_test_id (eval sample),EMSR684,14,5
+geoid_test_id (eval sample),EMSR696,13,2
+geoid_test_id (eval sample),EMSR705,14,5
+geoid_test_id (eval sample),EMSR711,14,5
+geoid_test_id (eval sample),EMSR712,13,4
+geoid_test_id (eval sample),EMSR725,4,1
+geoid_test_id (eval sample),EMSR750,13,4
+geoid_test_id (eval sample),EMSR758,13,5
+geoid_test_id (eval sample),EMSR766,14,5
+geoid_test_id (eval sample),EMSR768,13,5
+geoid_test_id (eval sample),EMSR770,13,5
+geoid_test_id (eval sample),EMSR773,14,5
+geoid_test_id (eval sample),EMSR795,13,5
+geoid_test_id (eval sample),EMSR796,14,5
+geoid_test_id (eval sample),EMSR799,13,5
+geoid_test_id (eval sample),EMSR800,4,1
+geoid_test_id (eval sample),EMSR802,13,5
+geoid_test_id (eval sample),EMSR813,12,2
+geoid_test_id (eval sample),EMSR838,14,5
+geoid_test_id (eval sample),EMSR850,13,5
+geoid_test_id (eval sample),EMSR851,13,3
+geoid_test_id (eval sample),EMSR854,13,4
+geoid_test_id (eval sample),EMSR856,14,5
+geoid_heldout_2026 (eval sample),EMSR857,117,12
+geoid_heldout_2026 (eval sample),EMSR858,66,10
+geoid_heldout_2026 (eval sample),EMSR861,117,12
+geoid_heldout_2026 (eval sample),EMSR864,117,12
+geoid_heldout_2026 (eval sample),EMSR865,117,12
+geoid_heldout_2026 (eval sample),EMSR866,117,12
+geoid_heldout_2026 (eval sample),EMSR868,116,12
+geoid_heldout_2026 (eval sample),EMSR870,116,12
+geoid_heldout_2026 (eval sample),EMSR871,117,12
+vietnam_geoid (eval sample),EMSR399,31,4
+vietnam_geoid (eval sample),EMSR450,56,9
+vietnam_geoid (eval sample),EMSR754,438,51
+vietnam_geoid (eval sample),EMSR844,36,6
+vietnam_geoid (eval sample),EMSR848,439,237
