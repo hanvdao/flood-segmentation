@@ -1,0 +1,72 @@
+\section{Methods}
+\label{sec:methods}
+
+\subsection{Task}
+
+Given co-registered inputs $x = (x^{\text{S1post}}, x^{\text{S1pre}}, x^{\text{S2pre}}, x^{\text{DEM}})$ for a 256$\times$256 chip, some of which may be missing, a model predicts for every pixel a probability vector $p(y \mid x)$ over three classes: background, permanent water and flood. The flood class is the target: separating new flood water from rivers, lakes and ponds that are always wet is what makes the task harder than water detection.
+
+\subsection{Models}
+
+All learned models are U-Nets \citep{ronneberger2015unet} with ResNet-18 encoders \citep{he2016resnet} initialised from ImageNet weights (via \texttt{segmentation\_models\_pytorch} \citep{iakubovskii2019smp}, with the first convolution adapted to the number of input channels), the same five-stage decoder (256, 128, 64, 32 and 16 channels), a spatial dropout layer ($p=0.2$) before a 1$\times$1 classification head, and the same training recipe. They differ only in inputs and fusion (\cref{fig:arch}).
+
+\begin{itemize}
+  \item \textbf{SAR-only.} One encoder on Sentinel-1 before and after the event (VV and VH, four channels) plus two availability flags. Having both dates lets the model learn change detection, as the Otsu baseline does.
+  \item \textbf{Early fusion.} One encoder on all 17 channels (four SAR, ten optical, three DEM) plus four availability flags, so it can tell a missing modality from a dark one.
+  \item \textbf{Mid fusion (gated).} One ResNet-18 encoder per modality. At each of the five encoder levels $\ell$, a 1$\times$1 convolution scores each modality's features $f^{\ell}_m$, the scores of missing modalities are set to $-10^4$, and a per-pixel softmax over modalities gives weights $w^{\ell}_m$. The fused feature is $\phi\big(\sum_m w^{\ell}_m f^{\ell}_m\big)$, with $\phi$ a 1$\times$1 convolution, batch normalisation and ReLU, and is passed to the shared decoder as the skip connection. The gates let the network down-weight a modality per pixel, for example cloudy optical pixels, and missing modalities are removed exactly rather than fed as zeros.
+\end{itemize}
+
+\begin{figure}[t]
+\centering
+\small
+\setlength{\fboxsep}{6pt}
+\fbox{\begin{minipage}{0.95\linewidth}
+\textbf{SAR-only:} [S1 post, S1 pre, flags] $\rightarrow$ ResNet-18 $\rightarrow$ U-Net decoder $\rightarrow$ 3-class map\\[4pt]
+\textbf{Early fusion:} [S1 post, S1 pre, S2 pre, DEM, flags] (21 ch) $\rightarrow$ ResNet-18 $\rightarrow$ U-Net decoder $\rightarrow$ 3-class map\\[4pt]
+\textbf{Mid fusion:} S1 post $\rightarrow$ Enc$_1$;\; S1 pre $\rightarrow$ Enc$_2$;\; S2 pre $\rightarrow$ Enc$_3$;\; DEM $\rightarrow$ Enc$_4$\\
+\hspace*{2em}at each level $\ell$: $w^\ell = \mathrm{softmax}_m\big(\mathrm{conv}_{1\times1}(f^\ell_m)\ \text{masked by availability}\big)$, fused $=\phi(\sum_m w^\ell_m f^\ell_m)$ $\rightarrow$ U-Net decoder $\rightarrow$ 3-class map
+\end{minipage}}
+\caption{The three model families. All use a ResNet-18 encoder per branch, the same U-Net decoder and head, and modality dropout during training.}
+\label{fig:arch}
+\end{figure}
+
+\paragraph{Training.} Every model is trained with modality dropout \citep{neverova2015moddrop}: each modality of each sample is removed with probability 0.25 (zeroed, availability flag set to 0), keeping at least one present. For the SAR-only model this removes the pre- or post-event image. The loss is class-weighted cross-entropy (weights 1, 1.5 and 3 for background, permanent water and flood) with unlabelled pixels ignored. We use AdamW \citep{loshchilov2019adamw} (learning rate $3\times10^{-4}$, weight decay $10^{-2}$) with a one-cycle schedule \citep{smith2019superconvergence}, batch size 16, mixed precision, and random flips and 90$^\circ$ rotations. Training runs for 25 epochs of 400 steps (10,000 steps, about 11 passes over the chips), and we keep the checkpoint with the best validation flood IoU. Each model is trained with three seeds (0, 1, 2), nine runs in total. The runs took 9.1 hours on the two NVIDIA T4 GPUs of a free Kaggle session (about 2 hours per run, two runs in parallel); \cref{fig:training} in the appendix shows the training curves.
+
+\subsection{Baseline: Otsu thresholding}
+
+As a non-learned floor we implement the method used in Vietnamese SAR studies \citep{tran2022otsu}: pixels with Sentinel-1 VV backscatter below a threshold are water; water in the post-event image that was not water before is flood, water in both is permanent water, and without a pre-event image all water is flood. The threshold is chosen by Otsu's method \citep{otsu1979}, either once on the pooled validation histogram (\emph{global}, $-11.7$\,dB) or per chip (\emph{per-chip}), falling back to the global value when the chip histogram is not bimodal (between-class variance below half of the total).
+
+\subsection{Uncertainty methods}
+
+For each model we compare five ways to obtain $p(y\mid x)$:
+\begin{itemize}
+  \item \textbf{Softmax}: a single network; results are averaged over the three seeds.
+  \item \textbf{Temperature scaling} \citep{guo2017calibration}: logits divided by a scalar $T$ fitted per network by minimising validation NLL. The fitted temperatures are 0.73--0.86 for mid fusion, 0.85--0.89 for SAR-only and 0.90--1.30 for early fusion; values below one mean the networks were slightly underconfident on validation data, an expected effect of the class-weighted loss.
+  \item \textbf{MC dropout} \citep{gal2016dropout}: the head dropout is kept active and 10 stochastic passes are averaged (first seed).
+  \item \textbf{Deep ensemble} \citep{lakshminarayanan2017ensembles}: the mean softmax of the three seeds.
+  \item \textbf{Ensemble + temperature}: the mean of the three temperature-scaled networks.
+\end{itemize}
+The pixel uncertainty score is the predictive entropy $H[p] = -\sum_c p_c \log p_c$. On top of each method we fit split conformal prediction with the least-ambiguous set-valued classifier \citep{sadinle2019lac}: on 1,000 validation chips we compute the score $1 - p_{y}(x)$ of the true class, take its $\lceil (n+1)(1-\alpha) \rceil / n$ quantile $\hat q$ with $\alpha = 0.1$, and predict the set $\{c : p_c(x) \ge 1 - \hat q\}$. If test pixels were exchangeable with validation pixels, these sets would contain the true class at least 90\% of the time.
+
+\subsection{Controlled input shifts}
+
+To separate the effect of degraded inputs from the effect of geography, we apply nine test-time transformations to every domain (following the corruption benchmarks of \citet{hendrycks2019benchmarking} and \citet{ovadia2019trust}):
+\begin{itemize}
+  \item \textbf{Clean}: no change.
+  \item \textbf{No pre-event S1}, \textbf{No S2}, \textbf{No DEM}: one modality removed (zeroed and flagged unavailable). A missing pre-event SAR image occurs when no suitable acquisition exists in the same orbit; a missing optical composite is common in the tropics.
+  \item \textbf{SAR inputs only}: S2 and DEM both removed, the realistic minimum during a typhoon.
+  \item \textbf{Clouds on S2}: opaque synthetic clouds, smooth random blobs covering 40\% of each optical image, set to a bright flat value (three standard deviations above the band mean) in all bands. Unlike ``No S2'', the model is not told that these pixels are invalid.
+  \item \textbf{Extra S1 speckle}: multiplicative gamma noise with 4 looks on both SAR images.
+  \item \textbf{Misregistration}: S2 and DEM shifted by 3 pixels (30\,m) relative to SAR.
+  \item \textbf{DEM noise}: Gaussian noise on all three DEM channels, with a standard deviation equivalent to 5\,m on the relative-height channel.
+\end{itemize}
+Shifts that touch only S2 or the DEM leave the SAR-only model unchanged by construction.
+
+\subsection{Metrics}
+
+\paragraph{Accuracy.} The main metric is flood IoU, $\mathrm{TP}/(\mathrm{TP}+\mathrm{FP}+\mathrm{FN})$ for the flood class, computed from pixel counts pooled over all chips of a domain (so large events weigh more than small ones). For single networks we report the mean over seeds and its standard deviation.
+
+\paragraph{Calibration and error detection.} We compute expected calibration error \citep{naeini2015ece} with 15 bins on the top-label confidence, negative log-likelihood (NLL) and the Brier score over pixels; the AUROC of predictive entropy for separating wrong from correct pixels; the area under the risk--coverage curve (AURC) \citep{geifman2017selective}, where pixels are kept in order of increasing entropy and risk is the pixel error rate; and the empirical coverage of the conformal sets. Pixel-level metrics are computed on a fixed random sample of up to 2 million labelled pixels per domain and method.
+
+\paragraph{Chip-level failure detection.} A user of a flood map cares less about single pixels than about whether a whole area is mapped badly. For every chip whose flood class covers more than 2\% of labelled pixels, we call the chip \emph{failed} if its own flood IoU is below 0.3, and measure (i) the Spearman correlation between the chip's mean entropy and its pixel error rate, and (ii) the AUROC of mean entropy for flagging failed chips.
+
+\paragraph{Statistics.} Neighbouring chips of one tile are correlated, so we estimate uncertainty with a cluster bootstrap over tiles \citep{efron1993bootstrap}: 2,000 resamples of tiles with replacement, recomputing the pooled IoU each time, and reporting the 2.5th and 97.5th percentiles. For seed-averaged results the same tile resample is applied to all seeds, so the interval covers test-set sampling and the seed spread is reported separately. Differences between models are paired: both models are scored on the same resampled tiles, and we call a difference significant when its 95\% interval excludes zero.

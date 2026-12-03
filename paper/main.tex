@@ -1,0 +1,61 @@
+% CS399 paper: Robust Multimodal Machine Learning for Flood Segmentation in Vietnam
+% Compiles with pdfLaTeX + BibTeX (Overleaf default). Build locally: latexmk -pdf main.tex
+\documentclass[11pt]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{xurl}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage[nameinlink,capitalise]{cleveref}
+
+\graphicspath{{figures/}}
+\captionsetup{font=small,labelfont=bf}
+\setlength{\tabcolsep}{4pt}
+
+% Editing helpers: \todo{...} shows a red note; set \notodostrue to hide them for the final version.
+\newif\ifnotodos
+\notodosfalse
+\newcommand{\todo}[1]{\ifnotodos\else{\color{red}[TODO: #1]}\fi}
+
+\newcommand{\iou}{\mathrm{IoU}}
+\newcommand{\ece}{\mathrm{ECE}}
+
+\title{Robust Multimodal Machine Learning for Flood Segmentation in Vietnam:\\
+\large Fusing SAR, Optical and Elevation Data and Testing Predictive Uncertainty out of Distribution}
+\author{Han Dao\\
+\small CS399 Independent Study \todo{institution, advisor}\\
+\small \texttt{github.com/hanvdao/flood-segmentation}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\input{sections/abstract}
+\input{sections/introduction}
+\input{sections/related_work}
+\input{sections/data}
+\input{sections/methods}
+\input{sections/results}
+\input{sections/discussion}
+\input{sections/conclusion}
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\appendix
+\input{sections/appendix}
+
+\end{document}

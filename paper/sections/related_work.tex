@@ -1,0 +1,44 @@
+\section{Related work}
+\label{sec:related}
+
+\subsection{Flood segmentation benchmarks}
+
+\Cref{tab:benchmarks} summarises the public benchmarks closest to this study. Sen1Floods11 \citep{bonafilia2020sen1floods11} established the task of deep flood segmentation from Sentinel-1, with 4,831 chips from 11 events, 446 of them hand-labelled, and a held-out Bolivian event as a geographic test. MMFlood \citep{montello2022mmflood} added a DEM and hydrography to Sentinel-1 for 95 CEMS events, and Kuro Siwo \citep{bountos2024kurosiwo} scaled multi-temporal SAR to 43 events. SpaceNet~8 \citep{hansch2022spacenet8} targets flooded roads and buildings from very-high-resolution optical imagery, but only covers Germany and Louisiana.
+
+GEOID-Flood \citep{chiriaco2026geoid} is the largest benchmark with all three modalities this study needs. It provides Sentinel-1 GRD and RTC images before and after each event, a pre-event Sentinel-2 L2A composite, the Copernicus GLO-30 DEM and permanent water, at 10\,m resolution in 1024\,px tiles, for 219 CEMS Rapid Mapping activations from 2016 to 2026. Labels are manually corrected CEMS flood delineations with three classes: background, permanent water and flood. The benchmark uses an event-level 70/10/20 split and adds a set of held-out tiles from activations in February and March 2026 as a temporal OOD test. Its reference results show the core difficulty of the task: a fine-tuned TerraMind-L reaches a binary water IoU of 0.884 from Sentinel-1 alone, but the best IoU for the flood class is only 0.484, rising to 0.521 with early fusion of Sentinel-2 and Sentinel-1. Detecting water is easy; separating new flood water from permanent water is not.
+
+\begin{table}[t]
+\centering
+\caption{Public flood segmentation benchmarks. Only GEOID-Flood has SAR, optical and elevation together and contains Vietnamese events.}
+\label{tab:benchmarks}
+\small
+\begin{tabular}{p{3.1cm}p{3.6cm}p{1.6cm}p{3.2cm}p{2.6cm}}
+\toprule
+Dataset & Modalities & Resolution & Scale & OOD split \\
+\midrule
+Sen1Floods11 \citep{bonafilia2020sen1floods11} & S1, S2 & 10\,m & 11 events, 4,831 chips & Bolivia held out \\
+MMFlood \citep{montello2022mmflood} & S1, DEM, hydrography & 20\,m & 95 events, 1,748 tiles & Event-level \\
+Kuro Siwo \citep{bountos2024kurosiwo} & Multi-temporal S1 & 10\,m & 43 events & Event-level \\
+SpaceNet 8 \citep{hansch2022spacenet8} & VHR optical, pre/post & $<$1\,m & 2 regions & None \\
+GEOID-Flood \citep{chiriaco2026geoid} & S1 pre/post, S2 pre, DEM, perm.\ water & 10\,m & 219 events, 65 countries & Event-level + 2026 held-out \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Multimodal fusion}
+
+Fusion designs fall into three families. \emph{Early fusion} stacks all bands as input channels of one network; it is cheap and was the best GEOID-Flood configuration for the flood class \citep{chiriaco2026geoid}. \emph{Mid-level} (feature) fusion gives each modality its own encoder and merges features in the decoder, by concatenation or attention, so each branch can use its own pretrained weights. \emph{Late fusion} combines per-modality predictions. \citet{konapala2021s1s2} showed that adding Sentinel-2 to Sentinel-1 improves flood mapping on Sen1Floods11, while \citet{phunjanna2026controlled} found that model rankings on Sen1Floods11 change across seeds, a warning against single-seed comparisons that motivates our three-seed design. Multimodal Earth observation foundation models such as Prithvi \citep{jakubik2023prithvi} and TerraMind \citep{jakubik2025terramind} are now the strongest GEOID-Flood backbones.
+
+A fusion model is useful in practice only if it degrades gracefully when a modality is missing; in Vietnamese typhoon season, a cloud-free optical image is often unavailable. Modality dropout, which randomly removes whole modalities during training, comes from ModDrop \citep{neverova2015moddrop} and is the standard remedy. We use it in all models. Note that GEOID-Flood's optical layer is a pre-event composite, so it carries land-cover and permanent-water context rather than the flood itself.
+
+\subsection{Elevation and terrain}
+
+Elevation constrains where water can collect. Height Above Nearest Drainage (HAND) \citep{nobre2011hand} expresses this directly and is a common input to flood models. Elevation can also be a shortcut: \citet{phunjanna2026controlled} swapped terrain inputs at test time and found that replacing HAND dropped IoU by 8.7 points and replacing the DEM by 2.2 points, evidence of reliance rather than of a clean benefit. For Vietnam this is a specific risk, because the Mekong and Red River deltas are almost flat and carry little elevation signal. We therefore test both removing and corrupting the DEM.
+
+\subsection{Flood mapping in Vietnam}
+
+Vietnamese flood-mapping studies mostly use Sentinel-1 alone and a single region. \citet{tran2022otsu} mapped surface water in the Mekong Delta with per-image Otsu thresholds and change detection on Sentinel-1 time series. \citet{lam2023mekong} compared a CNN, an MLP and a random forest on Sentinel-1 time series in An Giang and reported about 99\% accuracy for the CNN. \citet{quang2025asnaro} trained U-Net, LinkNet, PSPNet and DeepLabV3+ on X-band ASNARO-2 SAR for a severe event in Quang Nam, with accuracy above 95\% against UNOSAT maps. \citet{schmid2025coastal} studied coastal urban flood detection in central Vietnam with Sentinel-1 and an urban mask, and \citet{vu2022mekong} released MODIS-based flood maps of the Mekong Delta for 2000--2020. For Ho Chi Minh City, a database of 425 news-reported flood observations is available \citep{hardy2026hcmc}, but as point data it cannot train or score a segmentation model. None of these studies fuses SAR, optical and elevation data, tests a model on Vietnam after training elsewhere, or reports uncertainty. Pixel accuracy, the usual metric, is also dominated by the background class and hides poor flood detection; we report flood-class IoU throughout.
+
+\subsection{Predictive uncertainty under distribution shift}
+
+Common uncertainty methods for deep networks are softmax confidence \citep{hendrycks2017baseline}, temperature scaling \citep{guo2017calibration}, Monte Carlo (MC) dropout \citep{gal2016dropout}, used for segmentation in Bayesian SegNet \citep{kendall2015bayesian}, deep ensembles \citep{lakshminarayanan2017ensembles}, and models of aleatoric noise \citep{kendall2017uncertainties} or evidence \citep{sensoy2018evidential}. Split conformal prediction \citep{angelopoulos2021gentle,sadinle2019lac} wraps any of them to give prediction sets with a coverage guarantee when calibration and test data are exchangeable, and has been applied to semantic segmentation \citep{mossina2024conformal}. \citet{ovadia2019trust} compared these methods as test data shifted further from training and found that calibration degrades for all of them, with deep ensembles degrading least. WILDS \citep{koh2021wilds} assembled real-world shifts, including satellite imagery across regions and years. In water segmentation, \citet{hertel2023probabilistic} applied a Bayesian CNN to Sentinel-1, and \citet{banerjee2026explainable} found U-Net and SegFormer flood models on Sentinel-1 to be overconfident (ECE about 0.07). To our knowledge no study has measured how the uncertainty of multimodal flood models behaves on a held-out country, which is the gap this study addresses.
