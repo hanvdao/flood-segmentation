@@ -1,0 +1,26 @@
+\begin{tabular}{lccccccc}
+\toprule
+ & \multicolumn{2}{c}{ID test} & \multicolumn{2}{c}{Held-out 2026} & \multicolumn{2}{c}{Vietnam} & Vietnam \\
+\cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7}
+Method & ECE (\%) & AUROC & ECE (\%) & AUROC & ECE (\%) & AUROC & NLL \\
+\midrule
+\multicolumn{8}{l}{\emph{SAR-only}} \\
+\quad Softmax & 1.35 & 0.915 & 0.77 & 0.937 & 0.61 & 0.918 & 0.212 \\
+\quad + Temp.\ scaling & 0.49 & 0.915 & 0.77 & 0.937 & 1.59 & 0.918 & 0.216 \\
+\quad MC dropout & 1.81 & 0.919 & 1.26 & 0.936 & 0.75 & 0.915 & 0.212 \\
+\quad Ensemble (3) & 1.51 & 0.916 & 0.79 & 0.938 & 0.29 & 0.919 & 0.205 \\
+\quad Ensemble + temp. & 0.60 & 0.916 & 0.63 & 0.938 & 1.14 & 0.919 & 0.208 \\
+\multicolumn{8}{l}{\emph{Early fusion}} \\
+\quad Softmax & 1.04 & 0.934 & 0.78 & 0.943 & 1.46 & 0.906 & 0.196 \\
+\quad + Temp.\ scaling & 1.79 & 0.935 & 1.65 & 0.943 & 2.83 & 0.905 & 0.203 \\
+\quad MC dropout & 1.31 & 0.934 & 1.16 & 0.943 & 2.24 & 0.906 & 0.201 \\
+\quad Ensemble (3) & 1.29 & 0.932 & 0.94 & 0.949 & 1.86 & 0.907 & 0.190 \\
+\quad Ensemble + temp. & 2.05 & 0.933 & 1.56 & 0.949 & 3.05 & 0.907 & 0.196 \\
+\multicolumn{8}{l}{\emph{Mid fusion}} \\
+\quad Softmax & 1.24 & 0.936 & 0.64 & 0.943 & 1.43 & 0.910 & 0.189 \\
+\quad + Temp.\ scaling & 0.48 & 0.936 & 0.86 & 0.943 & 0.86 & 0.910 & 0.190 \\
+\quad MC dropout & 2.17 & 0.932 & 1.57 & 0.939 & 2.30 & 0.913 & 0.200 \\
+\quad Ensemble (3) & 1.42 & 0.938 & 0.70 & 0.945 & 1.74 & 0.913 & 0.184 \\
+\quad Ensemble + temp. & 0.49 & 0.938 & 0.64 & 0.945 & 0.55 & 0.913 & 0.182 \\
+\bottomrule
+\end{tabular}
