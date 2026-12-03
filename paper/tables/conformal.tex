@@ -1,0 +1,15 @@
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{3}{c}{Conformal coverage (target 0.90)} & \multicolumn{3}{c}{AURC ($\times 10^{-3}$)} \\
+\cmidrule(lr){2-4} \cmidrule(lr){5-7}
+Model & ID test & Held-out 2026 & Vietnam & ID test & Held-out 2026 & Vietnam \\
+\midrule
+\multicolumn{7}{l}{\emph{Clean inputs}} \\
+\quad SAR-only & 0.909 & 0.886 & 0.836 & 4.2 & 4.6 & 9.3 \\
+\quad Early fusion & 0.910 & 0.878 & 0.812 & 2.8 & 3.7 & 8.7 \\
+\quad Mid fusion & 0.897 & 0.868 & 0.808 & 2.3 & 3.8 & 7.9 \\
+\multicolumn{7}{l}{\emph{Clouds on S2 inputs}} \\
+\quad Early fusion & 0.896 & 0.878 & 0.822 & 4.8 & 4.8 & 12.5 \\
+\quad Mid fusion & 0.875 & 0.858 & 0.792 & 3.3 & 4.3 & 9.7 \\
+\bottomrule
+\end{tabular}

@@ -1,0 +1,49 @@
+\section{Additional results}
+\label{app:extra}
+
+\begin{table}[H]
+\centering
+\caption{Flood IoU of the ensembles under controlled input shifts on the held-out 2026 events (companion to \cref{tab:robust}).}
+\label{tab:robust_full}
+\small
+\input{tables/robustness_heldout}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{training_curves.png}
+\caption{Training loss and validation flood IoU for all nine runs. The checkpoint with the best validation flood IoU is kept.}
+\label{fig:training}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\linewidth]{pred_test_id.jpg}
+\caption{Predictions on the in-distribution test domain (same layout as \cref{fig:pred_vn}).}
+\label{fig:pred_id}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\linewidth]{pred_heldout.jpg}
+\caption{Predictions on the held-out 2026 events (same layout as \cref{fig:pred_vn}).}
+\label{fig:pred_heldout}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.8\linewidth]{data_test_id.jpg}
+\caption{Examples from the in-distribution test domain (same layout as \cref{fig:data_vn}).}
+\label{fig:data_id}
+\end{figure}
+
+\section{Reproducibility}
+\label{app:repro}
+
+\paragraph{Pipeline.} \path{scripts/prep_chips.py} cuts the training chips in CPU-only Kaggle sessions; \path{floodseg/train.py} trains one run from \path{configs/geoid_full.yaml}; \path{scripts/run_queue.py} runs jobs on both GPUs of a Kaggle session; \path{floodseg/evaluate.py} produces per-seed, per-method and per-shift results and per-chip pixel counts; \path{scripts/summarize_results.py} computes the bootstrap intervals, paired differences, per-event and chip-level tables; and \path{paper/scripts/make_tables.py} writes the \LaTeX{} tables of this paper. The Kaggle notebook \path{notebooks/kaggle_floodseg.ipynb} runs every stage.
+
+\paragraph{Compute and cost.} Chip preparation: two CPU sessions. Training: one Kaggle session with two T4 GPUs, 32,878\,s for nine runs. Evaluation: one session of the same type. All compute was free.
+
+\paragraph{Evaluation settings.} 1,000 chips per domain on a non-overlapping 256\,px grid, spread evenly over activations; 1,000 validation chips for temperature, conformal and Otsu fits; 10 MC dropout passes; conformal $\alpha=0.1$; 15 ECE bins; up to 2 million pixels per domain for pixel-level uncertainty metrics; 2,000 bootstrap resamples over tiles.
+
+\paragraph{Licences.} GEOID-Flood is distributed under CC BY 4.0 and contains modified Copernicus Sentinel data and Copernicus Emergency Management Service products.
