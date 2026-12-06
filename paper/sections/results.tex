@@ -1,141 +1,136 @@
 \section{Results}
 \label{sec:results}
 
-\subsection{Accuracy across domains}
+\subsection{Accuracy on clean inputs}
 \label{sec:res_main}
 
-\Cref{tab:main} and \cref{fig:main_iou} give flood IoU on clean inputs. Every learned model beats the Otsu baseline by a wide margin in every domain: in Vietnam the mid-fusion ensemble reaches 0.550 [0.49, 0.61] against 0.302 [0.26, 0.35] for the best Otsu variant, and in the in-distribution test 0.544 against 0.151. The per-chip Otsu threshold, which follows \citet{tran2022otsu}, is worse than a single global threshold everywhere; many 256\,px chips do not contain enough water for a bimodal histogram. Otsu does comparatively well in Vietnam, where water is abundant and its binary water IoU reaches 0.62, but its flood IoU stays low: change detection between two dates labels every new dark area as flood and cannot use context to reject it.
+\Cref{tab:main} gives pooled flood IoU on clean inputs. All learned models scored well above the Otsu-inspired baseline in every domain. In Vietnam the mid-fusion ensemble reached 0.550 [0.49, 0.61] and the global-threshold baseline 0.302 [0.26, 0.35]; in the ID test the values were 0.544 and 0.151. The per-chip threshold was worse than the global one everywhere, probably because many 256\,px chips contain too little water for a bimodal histogram. The baseline's binary water IoU in Vietnam was 0.62, so it detected water reasonably but separated flood from permanent water poorly.
 
-\begin{table}[t]
+\begin{table}[!htbp]
 \centering
-\caption{Flood IoU with clean inputs. Single networks: mean $\pm$ standard deviation over three seeds; ensembles: the three seeds averaged. Brackets: 95\% tile-level cluster-bootstrap intervals.}
+\caption{Pooled flood IoU with clean inputs. Single networks: mean $\pm$ standard deviation over three seeds; ensembles: the three seeds averaged. Brackets: 95\% tile-bootstrap intervals, conditional on the activations in each domain.}
 \label{tab:main}
-\footnotesize
-\input{tables/main_iou}
+\resizebox{\linewidth}{!}{\input{tables/main_iou}}
 \end{table}
 
-\begin{figure}[t]
+Differences between learned models were small. Mid fusion had the highest pooled IoU in all three domains, but its lead over SAR-only was 0.025 in the ID test, 0.004 on the 2026 events and 0.022 in Vietnam (single networks; \cref{tab:gain}), and none of these differences was significant after correction for multiple comparisons. Mid fusion was ahead of early fusion in the ID test (+0.021, Holm-adjusted $p = 0.04$), but not under activation-level resampling and not in Vietnam. Fusion made a larger difference to binary water detection: the water IoU of the ensembles in Vietnam was 0.784 for mid fusion, 0.785 for early fusion and 0.750 for SAR-only. Averaging three seeds into an ensemble added 0.004--0.013 IoU, and the seed standard deviation of single networks (0.008--0.023) was as large as the differences between architectures.
+
+\paragraph{Pooled versus event-level scores.} \Cref{tab:macro} compares pooled IoU with the mean and median of per-activation IoU, and gives intervals from the hierarchical (activation, then tile) bootstrap. Event-level averages were much lower than pooled scores in every domain, because large, well-mapped events dominate the pooled counts: in the ID test the mean over 77 activations was 0.338 for mid fusion against a pooled 0.544. The hierarchical intervals are wide; in Vietnam the pooled interval for mid fusion spans 0.25 to 0.71. The ordering of the domains did not depend on the summary: Vietnam's event-mean IoU (0.40--0.43 for the learned models) was no lower than the ID test's (0.32--0.34). This comparison concerns these particular sets of events. I did not measure how far each domain is from the training data, so it does not show that geographic distance is unrelated to accuracy.
+
+\begin{table}[!htbp]
 \centering
-\includegraphics[width=\linewidth]{main_iou.png}
-\caption{Flood IoU with clean inputs per domain, with 95\% bootstrap intervals.}
-\label{fig:main_iou}
-\end{figure}
+\caption{Pooled and event-level flood IoU of the ensembles with clean inputs. Event mean and median: IoU computed per activation, then averaged. Brackets: 95\% hierarchical bootstrap intervals (activations, then tiles within activations). With five Vietnamese activations these intervals are rough.}
+\label{tab:macro}
+\resizebox{\linewidth}{!}{\input{tables/event_macro}}
+\end{table}
 
-Among learned models the differences are small. Mid fusion is the best model in all three domains, but its lead over SAR-only is 0.025 [$-$0.001, 0.053] IoU on the in-distribution test, 0.004 on the 2026 events and 0.022 [$-$0.011, 0.061] in Vietnam (single networks, paired bootstrap, \cref{tab:gain}); none of these intervals excludes zero. Mid fusion is significantly better than early fusion in distribution (+0.021 [0.007, 0.036]) but not in Vietnam. Fusion helps more for binary water detection: the ensembles' water IoU in Vietnam is 0.784 for mid fusion, 0.785 for early fusion and 0.750 for SAR-only, which fits the role of the optical composite as a permanent-water and land-cover prior. Averaging three seeds into an ensemble adds 0.004--0.013 IoU, and the seed standard deviation of single networks (0.008--0.023) is of the same size as the differences between architectures, so single-seed comparisons of these models would be unreliable \citep{phunjanna2026controlled}.
-
-Vietnam is not harder than the in-distribution test on average. Its flood IoU (0.52--0.55) matches the in-distribution test (0.51--0.54), and the temporally shifted 2026 events are the easiest domain (0.61--0.62), probably because their flood pixels make up a larger share of each chip (7.0\% against 3.2\% in the ID test) and fewer pixels are unlabelled. Distance from the training distribution, measured by geography or time, is a poor predictor of accuracy here; the properties of individual events matter more.
-
-\subsection{Vietnam event by event}
+\subsection{Vietnamese activations}
 \label{sec:res_events}
 
-\Cref{tab:vn_events} and \cref{fig:vn_events} break the Vietnam result down by activation. Accuracy ranges from 0.70 on EMSR848 (central Vietnam, October 2025) to 0.21--0.24 on EMSR450 (storm Sinlaku, 2020), and the pooled score of 0.55 mostly reflects EMSR848, which holds 72\% of the flood pixels. Typhoon Yagi (EMSR754), the largest recent disaster in the set, is mapped poorly by every model: 0.27--0.30 IoU, against 0.22 for Otsu. The qualitative examples in \cref{fig:pred_vn} show why: on Yagi chips the models predict large flood areas where the reference has none (false alarms in orange in the error column), and miss flood in built-up areas. Some of these disagreements may be label differences rather than model errors, since CEMS delineations of fast-receding floods depend on the timing of the satellite image used by the analysts. Mid fusion is the best model on four of the five events, but the margins are within the bootstrap intervals, and early fusion is best on EMSR844.
+\Cref{tab:vn_events} and \cref{fig:vn_events} give results per Vietnamese activation. Flood IoU ranged from 0.70 on EMSR848 to 0.21--0.24 on EMSR450, a roughly threefold spread, and the pooled Vietnam score mostly reflects EMSR848, which holds 72\% of the sampled flood pixels. Typhoon Yagi (EMSR754) was mapped poorly by every model (0.27--0.30, against 0.22 for the baseline). Its errors were mainly false alarms: precision was 0.32--0.37 and recall 0.60--0.65 (\cref{tab:flood_errors}). \Cref{fig:pred_vn} shows examples of large predicted flood areas where the reference has none, and of missed flood in built-up areas. Some of these disagreements may reflect the reference rather than the model, because CEMS delineations of fast-receding floods depend on when the analysts' image was taken; I could not check this. Mid fusion was best or tied on four of the five activations, with margins inside the intervals, and early fusion was best on EMSR844.
 
-\begin{figure}[t]
+\begin{table}[!htbp]
 \centering
-\includegraphics[width=0.85\linewidth]{vietnam_events.png}
-\caption{Flood IoU per Vietnamese CEMS activation. EMSR399 has four tiles, so its interval is uninformative.}
+\caption{Vietnamese CEMS activations, with pooled flood IoU of each learned ensemble and the global-threshold baseline. Tiles and chips refer to the evaluation sample; ``Flood px'' is the number of labelled flood pixels in it, in millions. Bold: best learned model per activation. Last column: 95\% tile-bootstrap interval of the mid-fusion ensemble; EMSR399 has four tiles, so its interval is uninformative.}
+\label{tab:vn_events}
+\resizebox{\linewidth}{!}{\input{tables/vietnam_events}}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.8\linewidth]{vietnam_events.png}
+\caption{Flood IoU per Vietnamese activation, with 95\% tile-bootstrap intervals.}
 \label{fig:vn_events}
 \end{figure}
 
-\begin{figure}[p]
+\begin{figure}[!htbp]
 \centering
 \includegraphics[width=\linewidth]{pred_vietnam.jpg}
-\caption{Predictions on Vietnamese chips, one per activation. Columns: pre-event Sentinel-2, post-event Sentinel-1 VV, CEMS reference, Otsu, SAR-only, early fusion, mid-fusion ensemble, its predictive entropy (bright = uncertain) and its errors (green: flood hit; red: missed flood; yellow: false alarm). Chip-level flood IoU is printed in each panel.}
+\caption{Predictions on Vietnamese chips, one per activation. Columns: pre-event Sentinel-2, post-event Sentinel-1 VV, CEMS reference, Otsu-inspired baseline, SAR-only, early fusion, mid-fusion ensemble, its predictive entropy (bright = uncertain) and its errors (green: flood hit; red: missed flood; yellow: false alarm). Chip flood IoU is printed in each panel.}
 \label{fig:pred_vn}
 \end{figure}
 
-\subsection{Robustness to missing and degraded inputs}
+\subsection{Missing and degraded inputs}
 \label{sec:res_shift}
 
-\Cref{tab:robust} gives flood IoU of the ensembles under each shift, and \cref{tab:gain} the paired differences between models. Four findings stand out.
+\Cref{tab:robust} gives the flood IoU of the ensembles under each condition, and \cref{tab:gain} the paired differences between single networks, with Holm correction across the 54 comparisons shown and a mark where the activation-level interval also excludes zero.
 
-\begin{table}[t]
+\begin{table}[!htbp]
 \centering
-\caption{Flood IoU of the ensembles (Otsu: global threshold) under controlled input shifts. Best learned model per row and domain in bold. Shifts on S2 or the DEM do not affect the SAR-only model. Results for the 2026 domain are in \cref{tab:robust_full}.}
+\caption{Pooled flood IoU of the ensembles (baseline: global threshold) under each input condition. Bold: best learned model per row and domain. Degradations of S2 or the DEM do not affect the SAR-only model. The 2026 domain is in \cref{tab:robust_full}.}
 \label{tab:robust}
 \small
 \input{tables/robustness}
 \end{table}
 
-\begin{table}[t]
+\begin{table}[!htbp]
 \centering
-\caption{Paired differences in flood IoU between single networks (mean over three seeds), with 95\% tile-bootstrap intervals. Bold: interval excludes zero.}
+\caption{Paired differences in pooled flood IoU between single networks (mean over three seeds), with 95\% tile-bootstrap intervals. Bold: Holm-adjusted $p < 0.05$ over all 54 comparisons in the table. $^{*}$: the 95\% hierarchical (activation, then tile) interval also excludes zero.}
 \label{tab:gain}
 \footnotesize
 \input{tables/fusion_gain}
 \end{table}
 
-\paragraph{Fusion pays off when the pre-event SAR image is missing.} Without a pre-event image the SAR-only model cannot do change detection, and its flood IoU falls from 0.521 to 0.290 in Vietnam, from 0.516 to 0.417 in distribution and from 0.621 to 0.518 on the 2026 events. The fusion models lose at most 0.03 (mid fusion in Vietnam: 0.528) because the optical composite and the DEM tell them where water normally is. This is the largest and most consistent effect in the study: mid fusion is ahead of SAR-only by 0.239 [0.19, 0.28] IoU in Vietnam, 0.127 in distribution and 0.129 on the 2026 events. Otsu without a pre-event image calls all water flood and falls to 0.23 in Vietnam.
+\paragraph{Missing pre-event SAR.} Without a pre-event image the SAR-only model cannot use change detection, and its flood IoU fell from 0.521 to 0.290 in Vietnam, from 0.516 to 0.417 in the ID test and from 0.621 to 0.518 on the 2026 events. The fusion models lost at most 0.035 (\cref{tab:within} in the appendix). Mid fusion was ahead of SAR-only by 0.239 [0.19, 0.28] in Vietnam, 0.126 in the ID test and 0.129 on the 2026 events. These were the largest differences in the study, and they remained significant under Holm correction and under activation-level resampling. A likely explanation is that the optical image and the DEM tell the fusion models where water is normally present, which the pre-event SAR image otherwise provides.
 
-\paragraph{Unflagged cloud contamination is worse than a missing optical image.} Synthetic clouds over 40\% of the optical input lower early fusion from 0.544 to 0.422 in Vietnam and from 0.526 to 0.396 in distribution, well below the SAR-only model, which ignores the optical image (differences $-$0.10 and $-$0.12, both significant). Removing the optical image entirely costs early fusion only 0.03, because the availability flag tells it the input is absent; clouds are not flagged, and the network reads bright cloud pixels as land cover. The gated mid-fusion model loses less (0.550 to 0.460 in Vietnam) and is significantly better than early fusion under clouds in all three domains (+0.039 [0.02, 0.06] in Vietnam, +0.055 in distribution), but it still falls significantly below SAR-only. The per-pixel gates help, but trained on cloud-free composites they never learned to ignore clouds. \Cref{fig:shift_vn} shows one Vietnamese chip under several shifts.
+\paragraph{Clouds on the optical input.} Synthetic clouds over 40\% of the optical image lowered early fusion from 0.544 to 0.422 in Vietnam and from 0.526 to 0.396 in the ID test, below the SAR-only model, which does not see the optical image. Removing the optical image instead cost early fusion only 0.03; in that case the availability flag marks the input as missing, whereas cloud pixels are not flagged. Mid fusion lost less than early fusion under clouds (0.550 to 0.460 in Vietnam) and the difference between them (+0.039 in Vietnam, +0.054 in the ID test) was significant under both resampling schemes. Mid fusion also remained below SAR-only in Vietnam ($-$0.060). Because mid fusion differs from early fusion in its gates, its separate encoders and its size (\cref{tab:size}), this result does not show that the gates are responsible. All models were trained on cloud-free optical images, and the clouds were simulated at one severity. \Cref{fig:shift_vn} shows one chip under several conditions.
 
-\paragraph{Mid fusion leans on the DEM in Vietnam.} Removing the DEM changes early fusion little (0.552 in Vietnam, slightly above clean) but lowers mid fusion to 0.526, and DEM noise lowers it to 0.532; in both cases mid fusion is significantly worse than early fusion in Vietnam ($-$0.026 and $-$0.019), while in distribution it is better without the DEM (+0.022). Elevation is less informative on the flat floodplains of the Vietnamese events, and a model that gives it its own encoder and gate may rely on it more than is warranted, in line with the input-reliance findings of \citet{phunjanna2026controlled}.
+\paragraph{Elevation.} Removing the DEM or adding noise to it changed mid fusion's Vietnam IoU by $-$0.021 and $-$0.020 and early fusion's by less than 0.01. Neither within-model change was significant after correction (\cref{tab:within}), and the mid-versus-early difference without the DEM in Vietnam ($-$0.026) was not significant after correction either. The data therefore do not show that either model relies on elevation in Vietnam.
 
-\paragraph{SAR degradations matter little.} With only SAR inputs, both fusion models stay within 0.04 of their clean scores and close to the dedicated SAR-only model (early fusion is 0.022 below it in Vietnam, a significant but small gap), so modality dropout did teach them to work from SAR alone. Extra speckle and 30\,m misregistration change IoU by at most 0.02 for every learned model, while Otsu loses about a third of its accuracy under extra speckle.
+\paragraph{SAR-only inputs and SAR degradations.} With only SAR inputs, both fusion models stayed within 0.045 of their clean scores and close to the SAR-only model; no difference from SAR-only was significant after correction. Extra speckle and 30\,m misregistration changed IoU by at most 0.02 for every learned model, while the thresholding baseline lost about a third of its IoU under extra speckle.
 
-\begin{figure}[t]
+\begin{figure}[!htbp]
 \centering
 \includegraphics[width=\linewidth]{shift_vietnam.png}
-\caption{One Vietnamese chip (EMSR848) under clean inputs, clouds on the optical image, no DEM and SAR-only inputs, for early (top) and mid fusion (bottom).}
+\caption{One Vietnamese chip (EMSR848) with clean inputs, clouds on the optical image, no DEM and SAR-only inputs, for early (top) and mid fusion (bottom).}
 \label{fig:shift_vn}
 \end{figure}
 
-\subsection{Calibration and pixel-level uncertainty}
+\subsection{Pixel-level calibration and error ranking}
 \label{sec:res_unc}
 
-\Cref{tab:unc} reports calibration error and the AUROC of predictive entropy for detecting wrong pixels, on clean inputs. Three patterns hold across models.
+\Cref{tab:unc} reports top-label ECE and the AUROC of entropy for wrong pixels on clean inputs. Aggregate ECE remained low in all domains (0.3--3.1\%), and for a given model and method it changed by at most about one percentage point between the ID test and Vietnam. This contrasts with the ECE of about 7\% reported for Sentinel-1 flood models by \citet{banerjee2026explainable}; the fitted temperatures below one indicate that the class-weighted loss made the networks slightly underconfident on validation data. Because top-label ECE is dominated by background pixels, these values do not show that flood pixels are well calibrated.
 
-\begin{table}[t]
+Temperature scaling fitted on validation data did not transfer consistently. In Vietnam it lowered ECE for mid fusion (1.43\% to 0.86\%) but raised it for early fusion (1.46\% to 2.83\%) and SAR-only (0.61\% to 1.59\%). MC dropout was never better calibrated than the plain softmax. Ensembles had the lowest NLL in Vietnam for every architecture, consistent with \citet{ovadia2019trust}, but no consistent ECE advantage. Entropy ranked pixel errors well in all domains (AUROC 0.905--0.949), with a drop of at most about 0.03 in Vietnam, and the choice of method changed AUROC by at most 0.006 within a model and domain.
+
+\begin{table}[!htbp]
 \centering
-\caption{Pixel-level calibration and error detection on clean inputs. ECE: expected calibration error (\%, lower is better); AUROC: how well predictive entropy separates wrong from correct pixels (higher is better); NLL: negative log-likelihood in Vietnam.}
+\caption{Pixel-level top-label calibration and error ranking on clean inputs. ECE in \%; AUROC: entropy as a score for wrong pixels; NLL in Vietnam. Computed on up to 2 million sampled pixels per domain; no intervals are given.}
 \label{tab:unc}
 \small
 \input{tables/uncertainty}
 \end{table}
 
-First, pixel calibration is good and stays good under shift. ECE is between 0.3\% and 3.1\% everywhere, and for any given model and method it differs by at most about one percentage point between the in-distribution test and Vietnam. This contrasts with the overconfidence (ECE about 7\%) reported for Sentinel-1 flood models by \citet{banerjee2026explainable}; the class-weighted loss and the low share of hard pixels both push our models towards underconfidence on validation data, as the fitted temperatures below one show. Pixel ECE is dominated by easy background pixels, so it should not be read as evidence that flood pixels are well calibrated.
-
-Second, post-hoc calibration does not transfer reliably. Temperature scaling, fitted on validation data, reduces ECE in Vietnam for mid fusion (1.43\% to 0.86\%; ensemble 1.74\% to 0.55\%) but increases it for early fusion (1.46\% to 2.83\%) and for the SAR-only model (0.61\% to 1.59\%). MC dropout with 10 passes is never better calibrated than the plain softmax. Deep ensembles, with or without temperature scaling, give the lowest NLL in Vietnam for every architecture, in line with \citet{ovadia2019trust}, but their ECE advantage is inconsistent.
-
-Third, entropy ranks pixel errors well in every domain (AUROC 0.905--0.949), with a drop of at most about 0.03 in Vietnam and none for the SAR-only model. The choice of uncertainty method changes AUROC by at most 0.006 within each model and domain, much less than the difference between domains. \Cref{fig:unc_methods} summarises the mid-fusion results.
-
-\begin{figure}[t]
-\centering
-\includegraphics[width=\linewidth]{uncertainty_methods.png}
-\caption{Mid fusion with clean inputs: ECE, AUROC of entropy for wrong pixels, and flood IoU on the 90\% most confident pixels, per uncertainty method and domain.}
-\label{fig:unc_methods}
-\end{figure}
-
-\subsection{Conformal coverage and selective prediction}
+\subsection{Empirical conformal coverage and selective prediction}
 \label{sec:res_conformal}
 
-Calibration error averaged over pixels hides a shift that conformal prediction makes visible (\cref{tab:conformal}). Conformal sets fitted on validation pixels reach their 90\% target on the in-distribution test (0.90--0.91), fall slightly short on the 2026 events (0.87--0.89) and clearly short in Vietnam (0.81--0.84); with clouds on the optical input, mid fusion covers only 79\% of Vietnamese pixels. The coverage guarantee relies on exchangeability between calibration and test pixels, and the Vietnam domain breaks it: there are more ambiguous pixels (permanent water next to flood, paddies, unlabelled margins) than in the European-dominated validation set, and the pixel error rate is roughly twice as high (about 6--7\% at full coverage, against 3\% in distribution; \cref{fig:rc}).
+\Cref{tab:conformal} gives the empirical marginal coverage of the conformal sets. Coverage was close to the nominal 0.90 in the ID test (0.90--0.91), lower on the 2026 events (0.87--0.89) and clearly lower in Vietnam (0.81--0.84); with clouds on the optical input, mid fusion covered 0.79 of Vietnamese pixels. Mean set sizes were below one (0.82--0.86 in Vietnam), so almost every set was either a single class or empty, and coverage was lost mainly through empty sets on pixels where no class reached the threshold. As described in \cref{sec:methods}, these sets carry no formal guarantee in this setup, and class-conditional coverage (for flood pixels in particular) was not computed.
 
-\begin{table}[t]
+\begin{table}[!htbp]
 \centering
-\caption{Ensembles: empirical coverage of split-conformal prediction sets fitted on validation data at a 90\% target, and area under the risk--coverage curve (pixel error rate against the share of most-confident pixels kept; lower is better).}
+\caption{Ensembles: empirical marginal coverage and mean set size of conformal sets fitted on validation pixels at a nominal 90\% level, and area under the risk--coverage curve (lower is better). ID: ID test; 2026: held-out 2026; VN: Vietnam.}
 \label{tab:conformal}
 \small
 \input{tables/conformal}
 \end{table}
 
-\begin{figure}[t]
+The risk--coverage curves (\cref{fig:rc}) tell a similar story. AURC was two to three and a half times higher in Vietnam than in the ID test. When the 10\% most uncertain pixels were withheld, the flood IoU of the mid-fusion ensemble on the remaining pixels rose from 0.544 to 0.703 in the ID test and from 0.621 to 0.825 on the 2026 events, but only from 0.550 to 0.570 in Vietnam. In Vietnam, a larger share of the errors occurred on pixels with low entropy.
+
+\begin{figure}[!htbp]
 \centering
 \includegraphics[width=\linewidth]{risk_coverage.png}
-\caption{Risk--coverage curves: pixel error rate when only the given share of most confident pixels is kept.}
+\caption{Risk--coverage curves: pixel error rate when only the given share of lowest-entropy pixels is kept.}
 \label{fig:rc}
 \end{figure}
-
-Selective prediction, abstaining on the most uncertain pixels, helps less in Vietnam. The AURC of every model is two to three and a half times higher in Vietnam than in distribution. If the 10\% most uncertain pixels are withheld, the flood IoU of the mid-fusion ensemble on the remaining pixels rises from 0.544 to 0.703 in distribution and from 0.621 to 0.825 on the 2026 events, but only from 0.550 to 0.570 in Vietnam. In Vietnam a larger part of the errors sits in pixels the model is confident about.
 
 \subsection{Chip-level failure detection}
 \label{sec:res_chip}
 
-\Cref{tab:chip} looks at whole chips. The mean entropy of a chip correlates strongly with its pixel error rate (Spearman $\rho$ 0.68--0.90), but this mostly reflects how much water and how many water edges a chip contains: chips with more boundary pixels have both more uncertainty and more errors. Among chips that contain flood, mean entropy does not identify the ones the model fails on (chip flood IoU below 0.3): the AUROC is between 0.27 and 0.50 in every domain and for every model and method, at or below chance. Failed chips are, if anything, \emph{less} uncertain than successful ones. They are confident misses: whole flooded areas predicted as background, or large false alarms, with low entropy inside the error and high entropy only along its edges (see the EMSR848 and EMSR754 rows of \cref{fig:pred_vn}). In Vietnam 35--42\% of flood-bearing chips fail by this definition, against 28--32\% in distribution and 20--23\% on the 2026 events. Ensembles and MC dropout do not change this picture.
+\Cref{tab:chip} looks at whole chips. Mean chip entropy correlated with the chip's pixel error rate (Spearman $\rho$ 0.68--0.90), which largely reflects the amount of water edge in a chip: chips with more boundaries have both more uncertain pixels and more errors. Among chips containing flood, however, mean entropy did not rank the failed chips (flood IoU below 0.3) above the others: the AUROC was 0.27--0.50 in every domain, for every model and method. The result held for failure thresholds from 0.1 to 0.5 (\cref{tab:chip_sens} in the appendix), and mean entropy correlated weakly \emph{positively} with chip flood IoU (+0.04 to +0.31). In the examples of \cref{fig:pred_vn}, missed or falsely predicted areas have low entropy inside and high entropy only along their edges. In Vietnam 35--42\% of flood-bearing chips failed by this definition, against 28--32\% in the ID test and 20--23\% on the 2026 events. These results concern one aggregate score, mean entropy; other chip-level scores might do better.
 
-\begin{table}[t]
+\begin{table}[!htbp]
 \centering
-\caption{Chip-level uncertainty on clean inputs. $\rho$: Spearman correlation between a chip's mean entropy and its pixel error rate. AUROC: mean entropy as a detector of failed chips (flood IoU $<$ 0.3) among chips with more than 2\% flood pixels; 0.5 is chance. Fail \%: share of those chips that fail.}
+\caption{Chip-level uncertainty on clean inputs. $\rho$: Spearman correlation between mean chip entropy and chip pixel error rate. AUROC: mean entropy as a score for failed chips (flood IoU $<$ 0.3) among chips with more than 2\% flood pixels; 0.5 is chance. Fail \%: share of those chips that failed.}
 \label{tab:chip}
 \scriptsize
 \input{tables/chip_failure}

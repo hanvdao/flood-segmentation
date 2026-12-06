@@ -1,49 +1,88 @@
 \section{Additional results}
 \label{app:extra}
 
-\begin{table}[H]
+\begin{table}[!htbp]
 \centering
-\caption{Flood IoU of the ensembles under controlled input shifts on the held-out 2026 events (companion to \cref{tab:robust}).}
+\caption{Pooled flood IoU of the ensembles under each input condition on the held-out 2026 events (companion to \cref{tab:robust}).}
 \label{tab:robust_full}
 \small
 \input{tables/robustness_heldout}
 \end{table}
 
-\begin{figure}[H]
+\begin{table}[!htbp]
 \centering
-\includegraphics[width=0.9\linewidth]{training_curves.png}
-\caption{Training loss and validation flood IoU for all nine runs. The checkpoint with the best validation flood IoU is kept.}
+\caption{Change in pooled flood IoU within each model (single networks, mean over seeds) when an input is degraded, relative to clean inputs. Brackets: 95\% hierarchical bootstrap intervals. Bold: Holm-adjusted $p<0.05$ over all rows. DEM noise and S2 degradations do not apply to SAR-only.}
+\label{tab:within}
+\resizebox{\linewidth}{!}{\input{tables/within_model}}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{Sensitivity of chip-level failure detection to the failure threshold (ensembles, clean inputs). $\rho$: Spearman correlation between mean chip entropy and chip flood IoU among flood chips. Other columns: AUROC of mean entropy for chips below the IoU threshold (share of flood chips below it).}
+\label{tab:chip_sens}
+\resizebox{\linewidth}{!}{\input{tables/chip_failure_sens}}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{Flood precision and recall per Vietnamese activation (ensembles, clean inputs), and the share of flood errors that are misses (false negatives) rather than false alarms.}
+\label{tab:flood_errors}
+\small
+\input{tables/flood_errors}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{main_iou.png}
+\caption{Pooled flood IoU with clean inputs per domain, with 95\% tile-bootstrap intervals (same data as \cref{tab:main}).}
+\label{fig:main_iou}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{uncertainty_methods.png}
+\caption{Mid fusion with clean inputs: ECE, AUROC of entropy for wrong pixels, and flood IoU on the 90\% lowest-entropy pixels, per uncertainty method and domain.}
+\label{fig:unc_methods}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{training_curves.png}
+\caption{Training loss and validation flood IoU for all nine runs. The checkpoint with the best validation flood IoU was kept.}
 \label{fig:training}
 \end{figure}
 
-\begin{figure}[p]
+\begin{figure}[!htbp]
 \centering
 \includegraphics[width=\linewidth]{pred_test_id.jpg}
-\caption{Predictions on the in-distribution test domain (same layout as \cref{fig:pred_vn}).}
+\caption{Predictions on the ID test domain (layout as in \cref{fig:pred_vn}).}
 \label{fig:pred_id}
 \end{figure}
 
-\begin{figure}[p]
+\begin{figure}[!htbp]
 \centering
 \includegraphics[width=\linewidth]{pred_heldout.jpg}
-\caption{Predictions on the held-out 2026 events (same layout as \cref{fig:pred_vn}).}
+\caption{Predictions on the held-out 2026 events (layout as in \cref{fig:pred_vn}).}
 \label{fig:pred_heldout}
 \end{figure}
 
-\begin{figure}[p]
+\begin{figure}[!htbp]
 \centering
-\includegraphics[width=0.8\linewidth]{data_test_id.jpg}
-\caption{Examples from the in-distribution test domain (same layout as \cref{fig:data_vn}).}
+\includegraphics[width=0.75\linewidth]{data_test_id.jpg}
+\caption{Examples from the ID test domain (layout as in \cref{fig:data_vn}).}
 \label{fig:data_id}
 \end{figure}
 
+\FloatBarrier
 \section{Reproducibility}
 \label{app:repro}
 
-\paragraph{Pipeline.} \path{scripts/prep_chips.py} cuts the training chips in CPU-only Kaggle sessions; \path{floodseg/train.py} trains one run from \path{configs/geoid_full.yaml}; \path{scripts/run_queue.py} runs jobs on both GPUs of a Kaggle session; \path{floodseg/evaluate.py} produces per-seed, per-method and per-shift results and per-chip pixel counts; \path{scripts/summarize_results.py} computes the bootstrap intervals, paired differences, per-event and chip-level tables; and \path{paper/scripts/make_tables.py} writes the \LaTeX{} tables of this paper. The Kaggle notebook \path{notebooks/kaggle_floodseg.ipynb} runs every stage.
+\paragraph{Pipeline.} \path{scripts/prep_chips.py} cuts the training chips in CPU-only Kaggle sessions; \path{floodseg/train.py} trains one run from \path{configs/geoid_full.yaml}; \path{scripts/run_queue.py} runs jobs on both GPUs of a Kaggle session; \path{floodseg/evaluate.py} writes per-seed, per-method and per-condition results and per-chip pixel counts; \path{scripts/summarize_results.py} computes tile-bootstrap intervals, paired differences, per-activation and chip-level tables; \path{paper/scripts/event_level.py} computes event-level IoU, hierarchical bootstrap intervals, Holm-adjusted tests and chip-failure sensitivity; \path{paper/scripts/model_size.py} counts parameters and operations; and \path{paper/scripts/make_tables.py} writes every \LaTeX{} table in this paper.
 
-\paragraph{Compute and cost.} Chip preparation: two CPU sessions. Training: one Kaggle session with two T4 GPUs, 32,878\,s for nine runs. Evaluation: one session of the same type. All compute was free.
+\paragraph{Data.} GEOID-Flood, Hugging Face dataset \path{links-ads/geoid-flood}, revision tag \texttt{v1.1}. Vietnamese tiles: catalogue country field, 383 tiles in activations EMSR399, EMSR450, EMSR754, EMSR844 and EMSR848.
 
-\paragraph{Evaluation settings.} 1,000 chips per domain on a non-overlapping 256\,px grid, spread evenly over activations; 1,000 validation chips for temperature, conformal and Otsu fits; 10 MC dropout passes; conformal $\alpha=0.1$; 15 ECE bins; up to 2 million pixels per domain for pixel-level uncertainty metrics; 2,000 bootstrap resamples over tiles.
+\paragraph{Compute.} Chip preparation: two CPU sessions. Training: one Kaggle session with two T4 GPUs, 32,878\,s for nine runs. Evaluation: one session of the same type. All compute was free.
+
+\paragraph{Evaluation settings.} 1,000 chips per domain on a non-overlapping 256\,px grid; 1,000 validation chips for temperature, conformal and threshold fits (also used for checkpoint selection); 10 MC dropout passes; $\alpha=0.1$; 15 ECE bins; up to 2 million pixels per domain for pixel metrics; 2,000 tile-bootstrap and 1,000 hierarchical-bootstrap resamples.
 
 \paragraph{Licences.} GEOID-Flood is distributed under CC BY 4.0 and contains modified Copernicus Sentinel data and Copernicus Emergency Management Service products.
