@@ -1,0 +1,17 @@
+\begin{tabular}{lrccccc}
+\toprule
+ & & & \multicolumn{4}{c}{AUROC of mean entropy (share failed) at failure threshold} \\
+\cmidrule(lr){4-7}
+Domain, model (ensemble) & Flood chips & $\rho$(entropy, IoU) & IoU $<$ 0.1 & IoU $<$ 0.2 & IoU $<$ 0.3 & IoU $<$ 0.5 \\
+\midrule
+ID test, SAR-only & 216 & +0.22 & 0.26 (16\%) & 0.32 (25\%) & 0.36 (31\%) & 0.40 (51\%) \\
+ID test, Early fusion & 216 & +0.27 & 0.26 (16\%) & 0.30 (22\%) & 0.35 (32\%) & 0.39 (51\%) \\
+ID test, Mid fusion & 216 & +0.18 & 0.32 (17\%) & 0.35 (21\%) & 0.39 (28\%) & 0.40 (48\%) \\
+Held-out 2026, SAR-only & 284 & +0.27 & 0.22 (11\%) & 0.32 (17\%) & 0.32 (23\%) & 0.34 (39\%) \\
+Held-out 2026, Early fusion & 284 & +0.14 & 0.22 (10\%) & 0.35 (15\%) & 0.42 (23\%) & 0.43 (41\%) \\
+Held-out 2026, Mid fusion & 284 & +0.13 & 0.32 (9\%) & 0.39 (14\%) & 0.37 (21\%) & 0.42 (43\%) \\
+Vietnam, SAR-only & 308 & +0.29 & 0.40 (20\%) & 0.38 (30\%) & 0.37 (40\%) & 0.34 (58\%) \\
+Vietnam, Early fusion & 308 & +0.13 & 0.49 (16\%) & 0.48 (30\%) & 0.47 (40\%) & 0.44 (59\%) \\
+Vietnam, Mid fusion & 308 & +0.13 & 0.47 (17\%) & 0.48 (27\%) & 0.45 (35\%) & 0.42 (54\%) \\
+\bottomrule
+\end{tabular}

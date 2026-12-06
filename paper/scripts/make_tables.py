@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,7 +40,7 @@ def write(name, body):
 def main_iou():
     d = pd.read_csv(RES / "summary" / "main_iou.csv")
     d = d[(d.metric == "iou_flood") & (d["shift"] == "clean")]
-    rows = [("otsu", "otsu_global", "Otsu, global threshold"), ("otsu", "otsu_chip", "Otsu, per-chip threshold")]
+    rows = [("otsu", "otsu_global", "Otsu-inspired, global threshold"), ("otsu", "otsu_chip", "Otsu-inspired, per-chip threshold")]
     for m, lab in MODELS:
         rows += [(m, "single", f"{lab} (single)"), (m, "ensemble", f"{lab} (ensemble)")]
     lines = []
@@ -67,7 +68,7 @@ def main_iou():
 def robustness(doms=(("geoid_test_id", "ID test"), ("vietnam_geoid", "Vietnam")), name="robustness.tex"):
     d = pd.read_csv(RES / "summary" / "main_iou.csv")
     d = d[(d.metric == "iou_flood") & (d.method.isin(["ensemble", "otsu_global"]))]
-    cols = [("otsu", "Otsu")] + [(m, n.replace(" fusion", "")) for m, n in MODELS]
+    cols = [("otsu", "Otsu-i.")] + [(m, n.replace(" fusion", "")) for m, n in MODELS]
     head = " & ".join(f"\\multicolumn{{{len(cols)}}}{{c}}{{{n}}}" for _, n in doms)
     sub = " & ".join(" & ".join(n for _, n in cols) for _ in doms)
     cmid = " ".join(f"\\cmidrule(lr){{{2 + i * len(cols)}-{1 + (i + 1) * len(cols)}}}" for i in range(len(doms)))
@@ -89,11 +90,29 @@ def robustness(doms=(("geoid_test_id", "ID test"), ("vietnam_geoid", "Vietnam"))
     write(name, body)
 
 
+def holm(p):
+    p = np.asarray(p, float)
+    order = np.argsort(p)
+    adj = np.empty_like(p)
+    run = 0.0
+    for rank, i in enumerate(order):
+        run = max(run, (len(p) - rank) * p[i])
+        adj[i] = min(1.0, run)
+    return adj
+
+
 def fusion_gain():
+    """Paired differences: tile bootstrap CI; bold if Holm-adjusted p < 0.05 (over all rows shown);
+    * if the hierarchical (activation -> tile) 95% interval also excludes zero."""
     d = pd.read_csv(RES / "summary" / "fusion_gain.csv")
+    h = pd.read_csv(RES / "event_level" / "paired_hier.csv")
     comps = [("mid_all - s1_only", "Mid $-$ SAR"), ("early_all - s1_only", "Early $-$ SAR"), ("mid_all - early_all", "Mid $-$ Early")]
     shifts = [("clean", "Clean"), ("drop_s1_pre", "No pre-event S1"), ("drop_s2_pre", "No S2"),
               ("s2_clouds", "Clouds on S2"), ("only_s1", "SAR inputs only"), ("drop_dem", "No DEM")]
+    d = d[d["shift"].isin([s for s, _ in shifts]) & d.comparison.isin([c for c, _ in comps])].copy()
+    d["p2"] = (2 * np.minimum(d.p_le_0, 1 - d.p_le_0)).clip(upper=1)
+    d["p_holm"] = holm(d["p2"].to_numpy())
+    d.to_csv(RES / "event_level" / "fusion_gain_holm.csv", index=False)
     lines = []
     for dom, dn in DOMAINS:
         lines.append(f"\\multicolumn{{4}}{{l}}{{\\emph{{{dn}}}}} \\\\")
@@ -104,13 +123,70 @@ def fusion_gain():
                 if r.empty:
                     cells.append("--"); continue
                 r = r.iloc[0]
-                sig = (r.ci_lo > 0) or (r.ci_hi < 0)
                 txt = f"{r.diff_iou_flood:+.3f} [{r.ci_lo:+.2f}, {r.ci_hi:+.2f}]"
-                cells.append(f"\\textbf{{{txt}}}" if sig else txt)
+                if r.p_holm < 0.05:
+                    txt = f"\\textbf{{{txt}}}"
+                hr = h[(h.domain == dom) & (h["shift"] == s) & (h.comparison == c)]
+                if len(hr) and (hr.pooled_lo.iloc[0] > 0 or hr.pooled_hi.iloc[0] < 0):
+                    txt += "$^{*}$"
+                cells.append(txt)
             lines.append(f"\\quad {sl} & " + " & ".join(cells) + " \\\\")
     body = ("\\begin{tabular}{lccc}\n\\toprule\nShift & " + " & ".join(n for _, n in comps) +
             " \\\\\n\\midrule\n" + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
     write("fusion_gain.tex", body)
+
+
+def event_macro():
+    d = pd.read_csv(RES / "event_level" / "event_macro.csv")
+    d = d[(d["shift"] == "clean") & d.method.isin(["ensemble", "otsu_global"])]
+    rows = [("otsu", "Otsu-inspired (global)")] + [(m, n + " (ensemble)") for m, n in MODELS]
+    lines = []
+    for m, lab in rows:
+        cells = []
+        for dom, _ in DOMAINS:
+            r = d[(d.domain == dom) & (d.model == m)].iloc[0]
+            cells += [f"{r.pooled:.3f} [{r.pooled_lo:.2f}, {r.pooled_hi:.2f}]",
+                      f"{r.macro_mean:.3f} [{r.macro_mean_lo:.2f}, {r.macro_mean_hi:.2f}]", f"{r.macro_median:.3f}"]
+        lines.append(f"{lab} & " + " & ".join(cells) + " \\\\")
+    n_act = [int(d[d.domain == dom].n_activations.iloc[0]) for dom, _ in DOMAINS]
+    head = " & ".join(f"\\multicolumn{{3}}{{c}}{{{n} ({k} activations)}}" for (_, n), k in zip(DOMAINS, n_act))
+    cmid = " ".join(f"\\cmidrule(lr){{{2 + 3 * i}-{4 + 3 * i}}}" for i in range(3))
+    body = ("\\begin{tabular}{l" + "c" * 9 + "}\n\\toprule\n & " + head + " \\\\\n" + cmid + "\nMethod & " +
+            " & ".join(["Pooled", "Event mean", "Median"] * 3) + " \\\\\n\\midrule\n" + "\n".join(lines) +
+            "\n\\bottomrule\n\\end{tabular}\n")
+    write("event_macro.tex", body)
+
+
+def chip_failure_sens():
+    d = pd.read_csv(RES / "event_level" / "chip_failure_sens.csv")
+    d = d[d.method == "ensemble"]
+    ts = ["0.1", "0.2", "0.3", "0.5"]
+    lines = []
+    for dom, dn in DOMAINS:
+        for m, mn in MODELS:
+            r = d[(d.domain == dom) & (d.model == m)].iloc[0]
+            cells = [f"{r[f'auroc_fail_lt{t}']:.2f} ({100 * r[f'share_fail_lt{t}']:.0f}\\%)" for t in ts]
+            lines.append(f"{dn}, {mn} & {int(r.n_flood_chips)} & {r.spearman_entropy_vs_flood_iou:+.2f} & " + " & ".join(cells) + " \\\\")
+    body = ("\\begin{tabular}{lrc" + "c" * len(ts) + "}\n\\toprule\n & & & \\multicolumn{4}{c}{AUROC of mean entropy (share failed) at failure threshold} \\\\\n\\cmidrule(lr){4-7}\n"
+            "Domain, model (ensemble) & Flood chips & $\\rho$(entropy, IoU) & " + " & ".join(f"IoU $<$ {t}" for t in ts) +
+            " \\\\\n\\midrule\n" + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
+    write("chip_failure_sens.tex", body)
+
+
+def flood_errors():
+    d = pd.read_csv(RES / "event_level" / "flood_errors.csv")
+    d = d[d.domain.str.startswith("vietnam:") & (d.model.isin(["mid_all", "s1_only"]))]
+    lines = []
+    for act in sorted(d.domain.unique()):
+        cells = []
+        for m in ("s1_only", "mid_all"):
+            r = d[(d.domain == act) & (d.model == m)].iloc[0]
+            cells += [f"{r.precision:.2f}", f"{r.recall:.2f}", f"{100 * r.miss_share_of_errors:.0f}"]
+        lines.append(f"{act.split(':')[1]} & " + " & ".join(cells) + " \\\\")
+    body = ("\\begin{tabular}{lcccccc}\n\\toprule\n & \\multicolumn{3}{c}{SAR-only (ensemble)} & \\multicolumn{3}{c}{Mid fusion (ensemble)} \\\\\n"
+            "\\cmidrule(lr){2-4} \\cmidrule(lr){5-7}\nActivation & Precision & Recall & Misses (\\% of errors) & Precision & Recall & Misses (\\% of errors) \\\\\n\\midrule\n"
+            + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
+    write("flood_errors.tex", body)
 
 
 def vietnam_events():
@@ -119,7 +195,7 @@ def vietnam_events():
     names = {"EMSR399": "Can Tho, Mekong Delta, Oct 2019", "EMSR450": "TS Sinlaku, N.-central, Aug 2020",
              "EMSR754": "Typhoon Yagi, north, Sep 2024", "EMSR844": "Cau/Thuong rivers, north, Oct 2025",
              "EMSR848": "Central Vietnam, late Oct 2025"}
-    cols = [("otsu", "otsu_global", "Otsu"), ("s1_only", "ensemble", "SAR"), ("early_all", "ensemble", "Early"),
+    cols = [("otsu", "otsu_global", "Otsu-i."), ("s1_only", "ensemble", "SAR"), ("early_all", "ensemble", "Early"),
             ("mid_all", "ensemble", "Mid")]
     lines = []
     for act in sorted(d.activation.unique()):
@@ -174,22 +250,22 @@ def conformal_selective():
     d = d[(d.method == "ensemble")]
     lines = []
     for s, sl in [("clean", "Clean"), ("s2_clouds", "Clouds on S2")]:
-        lines.append(f"\\multicolumn{{7}}{{l}}{{\\emph{{{sl} inputs}}}} \\\\")
+        lines.append(f"\\multicolumn{{10}}{{l}}{{\\emph{{{sl} inputs}}}} \\\\")
         for m, mn in MODELS:
             if s != "clean" and m == "s1_only":
                 continue
             cells = []
-            for dom, _ in DOMAINS:
-                r = d[(d.domain == dom) & (d.model == m) & (d["shift"] == s)].iloc[0]
-                cells += [f"{r.conformal_coverage:.3f}"]
-            for dom, _ in DOMAINS:
-                r = d[(d.domain == dom) & (d.model == m) & (d["shift"] == s)].iloc[0]
-                cells += [f"{1000 * r.aurc:.1f}"]
+            for key, fmt in (("conformal_coverage", "{:.3f}"), ("conformal_set_size", "{:.2f}"), ("aurc", "{:.1f}")):
+                for dom, _ in DOMAINS:
+                    r = d[(d.domain == dom) & (d.model == m) & (d["shift"] == s)].iloc[0]
+                    v = r[key] * (1000 if key == "aurc" else 1)
+                    cells.append(fmt.format(v))
             lines.append(f"\\quad {mn} & " + " & ".join(cells) + " \\\\")
-    head = "\\multicolumn{3}{c}{Conformal coverage (target 0.90)} & \\multicolumn{3}{c}{AURC ($\\times 10^{-3}$)}"
-    sub = " & ".join([n for _, n in DOMAINS] * 2)
-    body = ("\\begin{tabular}{lcccccc}\n\\toprule\n & " + head + " \\\\\n\\cmidrule(lr){2-4} \\cmidrule(lr){5-7}\nModel & "
-            + sub + " \\\\\n\\midrule\n" + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
+    head = ("\\multicolumn{3}{c}{Empirical coverage (nominal 0.90)} & \\multicolumn{3}{c}{Mean set size} & "
+            "\\multicolumn{3}{c}{AURC ($\\times 10^{-3}$)}")
+    short = ["ID", "2026", "VN"]
+    body = ("\\begin{tabular}{l" + "c" * 9 + "}\n\\toprule\n & " + head + " \\\\\n\\cmidrule(lr){2-4} \\cmidrule(lr){5-7} \\cmidrule(lr){8-10}\nModel & "
+            + " & ".join(short * 3) + " \\\\\n\\midrule\n" + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
     write("conformal.tex", body)
 
 
@@ -236,5 +312,29 @@ def dataset():
     write("dataset.tex", body)
 
 
+def within_model():
+    d = pd.read_csv(RES / "event_level" / "within_model.csv")
+    names = {"drop_s1_pre - clean": "No pre-event S1", "drop_s2_pre - clean": "No S2", "s2_clouds - clean": "Clouds on S2",
+             "only_s1 - clean": "SAR inputs only", "drop_dem - clean": "No DEM", "dem_noise - clean": "DEM noise"}
+    lines = []
+    for m, mn in MODELS:
+        g = d[d.model == m]
+        for c, cn in names.items():
+            cells = []
+            for dom, _ in DOMAINS:
+                r = g[(g.domain == dom) & (g.comparison == c)]
+                if r.empty:
+                    cells.append("--"); continue
+                r = r.iloc[0]
+                txt = f"{r.diff_pooled:+.3f} [{r.pooled_lo:+.2f}, {r.pooled_hi:+.2f}]"
+                cells.append(f"\\textbf{{{txt}}}" if r.p_pooled_holm < 0.05 else txt)
+            if all(x == "--" for x in cells):
+                continue
+            lines.append(f"{mn} & {cn} & " + " & ".join(cells) + " \\\\")
+    body = ("\\begin{tabular}{llccc}\n\\toprule\nModel & Condition $-$ clean & " + " & ".join(n for _, n in DOMAINS) +
+            " \\\\\n\\midrule\n" + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
+    write("within_model.tex", body)
+
+
 if __name__ == "__main__":
-    main_iou(); robustness(); robustness((("geoid_heldout_2026", "Held-out 2026"),), "robustness_heldout.tex"); fusion_gain(); vietnam_events(); uncertainty(); conformal_selective(); chip_failure(); dataset()
+    main_iou(); robustness(); robustness((("geoid_heldout_2026", "Held-out 2026"),), "robustness_heldout.tex"); fusion_gain(); vietnam_events(); uncertainty(); conformal_selective(); chip_failure(); dataset(); event_macro(); chip_failure_sens(); flood_errors(); within_model()

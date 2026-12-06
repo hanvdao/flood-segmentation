@@ -1,44 +1,39 @@
 \section{Data}
 \label{sec:data}
 
-\subsection{GEOID-Flood and the Vietnam hold-out}
+\subsection{GEOID-Flood version and the Vietnam hold-out}
 
-All data come from GEOID-Flood \citep{chiriaco2026geoid}, released under CC BY 4.0. Each 1024$\times$1024\,px tile at 10\,m contains Sentinel-1 GRD backscatter (VV and VH) acquired after the flood (\emph{S1 post}) and before it (\emph{S1 pre}), a cloud-free Sentinel-2 L2A composite from before the event (\emph{S2 pre}), the Copernicus GLO-30 DEM, and a label mask with background, permanent water and flood. The tile catalogue lists a country for every tile, which let us find 383 tiles over Vietnam from five CEMS Rapid Mapping activations (\cref{tab:vn_events}). In the official split, 305 of these tiles are in train, 16 in validation and 62 in test. We remove all 383 from training and validation, whatever their official split, and use them as the \emph{Vietnam} test domain. The five activations cover different hydrology: a Mekong Delta flood driven by high river levels and tides (EMSR399, Can Tho, October 2019), tropical storm Sinlaku in the north-central provinces (EMSR450, August 2020), Typhoon Yagi in the north (EMSR754, September 2024), river floods on the Cau and Thuong rivers in the north (EMSR844, October 2025) and record rainfall in central Vietnam (EMSR848, late October 2025).\footnote{Event descriptions from the CEMS Rapid Mapping activation pages, \url{https://mapping.emergency.copernicus.eu/activations/}.}
+All data come from GEOID-Flood, released under CC BY 4.0 \citep{chiriaco2026geoid}. I used revision \texttt{v1.1} of the Hugging Face dataset \texttt{links-ads/geoid-flood}, the default of the authors' download script at the time. Version~1.1 is a cleaned re-release: it removes duplicated, incomplete and mislabelled tiles (train/val/test 7,496 / 1,022 / 2,417 tiles, against 8,938 / 1,241 / 2,674 in v1.0), re-processes some Sentinel-1 images, and replaces the Sentinel-2 median composite with a per-pixel mosaic of the scene closest to the pre-event date \citep{geoidflood2026changes}. The benchmark paper reports results on v1.0, so numbers in this paper are not directly comparable with it. The download script pins the revision tag; the tag itself was not resolved to a commit hash during this study, which is a reproducibility gap (\cref{sec:limitations}).
 
-\begin{table}[t]
-\centering
-\caption{Vietnamese CEMS activations in GEOID-Flood used as the Vietnam test domain, with flood IoU of the ensemble of each learned model and of the global Otsu baseline. Tiles and chips refer to the evaluation sample; ``Flood px'' is the number of labelled flood pixels in it, in millions. The best learned model per event is in bold; the last column is the 95\% tile-bootstrap interval of the mid-fusion ensemble. EMSR399 has only four tiles, so its interval is uninformative.}
-\label{tab:vn_events}
-\resizebox{\linewidth}{!}{\input{tables/vietnam_events}}
-\end{table}
+Each 1024$\times$1024\,px tile at 10\,m contains Sentinel-1 GRD backscatter (VV and VH) after the flood (\emph{S1 post}) and before it (\emph{S1 pre}), the pre-event Sentinel-2 L2A image (\emph{S2 pre}), the Copernicus GLO-30 DEM, and a label mask with background, permanent water and flood. The tile catalogue's country field identifies 383 tiles over Vietnam, all from five CEMS Rapid Mapping activations (\cref{tab:vn_events}). In the official split 305 of them are in train, 16 in validation and 62 in test; I removed all 383 from training and validation and used them only for testing. Exclusion was implemented per tile through the country field. Two checks indicate that it also holds per activation: the catalogue lists no other mainland Southeast Asian country, and the training and validation chips that could be inspected after training (about half; see \cref{tab:dataset}) contain no chip from the five activations. The activations cover different settings: a Mekong Delta flood driven by high river levels and tides (EMSR399, Can Tho, October 2019), tropical storm Sinlaku in the north-central provinces (EMSR450, August 2020), Typhoon Yagi in the north (EMSR754, September 2024), river floods in the north (EMSR844, October 2025) and heavy rainfall in central Vietnam (EMSR848, late October 2025).\footnote{Descriptions from the CEMS Rapid Mapping activation pages, \url{https://mapping.emergency.copernicus.eu/activations/}.}
 
 \subsection{Evaluation domains}
 
-We evaluate on three domains of increasing distance from the training data.
 \begin{itemize}
-  \item \textbf{ID test} (in distribution): tiles of the official GEOID-Flood test split, which come from CEMS activations not seen in training but from the same period and mostly the same regions (Vietnamese tiles removed).
-  \item \textbf{Held-out 2026} (temporal shift): the benchmark's separate set of tiles from nine activations in February and March 2026, after the training period.
-  \item \textbf{Vietnam} (geographic shift): the 383 Vietnamese tiles. No Vietnamese event is used in training or model selection; the only other Southeast Asian country in GEOID-Flood is Timor-Leste.
+  \item \textbf{ID test}: tiles of the official GEOID-Flood test split, from activations not used in training but from the same period and largely the same regions (Vietnamese tiles removed).
+  \item \textbf{Held-out 2026}: the benchmark's separate set of tiles from activations in early 2026, after the training period; nine activations appear in the evaluation sample.
+  \item \textbf{Vietnam}: the Vietnamese tiles.
 \end{itemize}
+I refer to the ID test as in distribution and to the other two as shifted, but I did not measure distribution distance; the labels describe how the domains were constructed, not how different their imagery is.
 
 \subsection{Preprocessing and sampling}
 
-Sentinel-1 backscatter is converted to decibels, clipped to $[-50, 20]$\,dB and standardised per polarisation. Of the twelve stored Sentinel-2 bands we keep the ten 10\,m and 20\,m bands (B02--B08, B8A, B11, B12), standardised with means and standard deviations measured on training tiles. The DEM is turned into three channels: elevation, height above the tile's 5th elevation percentile (a cheap local proxy for HAND, clipped at 100\,m) and slope in degrees. Each modality also carries an availability flag, set to zero when the modality is missing; about 1.4\% of training tiles have no Sentinel-2 composite. Label pixels without a CEMS delineation are marked ``no label'' and ignored in the loss and all metrics.
+Sentinel-1 backscatter is converted to decibels, clipped to $[-50, 20]$\,dB and standardised per polarisation. Of the twelve Sentinel-2 bands, the ten 10\,m and 20\,m bands (B02--B08, B8A, B11, B12) are kept and standardised with training statistics. The DEM becomes three channels: elevation, height above the tile's 5th elevation percentile (a simple local proxy for HAND, clipped at 100\,m) and slope. Each modality carries an availability flag; about 1.4\% of training tiles have no Sentinel-2 image. Pixels without a CEMS delineation are marked ``no label'' and ignored in the loss and all metrics.
 
-The full training set (about 200\,GB of raw tiles) does not fit the free compute we used, so we cut two random, non-overlapping 256$\times$256\,px chips from every training and validation tile in CPU-only sessions and kept only the chips. This gives about 14,370 training chips from 7,191 tiles and about 2,010 validation chips from 1,006 tiles, covering all training activations except the Vietnamese ones. For evaluation we use 256\,px chips on a non-overlapping grid, drawn from a fixed random subset of tiles per domain, and keep at most 1,000 chips per domain, spread evenly over activations so that small events are represented. \Cref{tab:dataset} summarises the splits and \cref{fig:data_vn} shows Vietnamese examples.
+The raw training tiles (about 200\,GB) did not fit the free compute available, so I cut two random, non-overlapping 256$\times$256\,px chips from every training and validation tile in CPU-only sessions: about 14,370 training chips from 7,191 tiles and about 2,010 validation chips from 1,006 tiles. For evaluation, I used 256\,px chips on a non-overlapping grid and kept 1,000 chips per domain, spread as evenly as possible over activations. In Vietnam this sample covers 307 of the 383 tiles; small activations contribute all their chips and EMSR848 and EMSR754 the rest (\cref{tab:dataset}).
 
-\begin{table}[t]
+\begin{table}[!htbp]
 \centering
 \caption{Data used in this study. Pixel shares are over all pixels of the chips. $^\dagger$Counts from the chip preparation logs; the pixel statistics of the train and validation rows were measured on the half of the chips (7,187 and 1,038) that could be attached to the evaluation session.}
 \label{tab:dataset}
 \resizebox{\linewidth}{!}{\input{tables/dataset}}
 \end{table}
 
-\begin{figure}[t]
+The Vietnam sample differs from training in several ways. It has more permanent water (9.8\% of pixels against 4.7\%), more unlabelled pixels (20.5\%), and more chips containing flood (50\% against 30\%). Its flood pixels are concentrated in two activations: EMSR848 holds 72\% of the sampled flood pixels and EMSR754 24\%. Pooled Vietnam scores therefore mainly reflect these two events, which is why results are also reported per activation and as event-level averages. \Cref{fig:data_vn} shows examples.
+
+\begin{figure}[!htbp]
 \centering
-\includegraphics[width=0.8\linewidth]{data_vietnam.jpg}
+\includegraphics[width=0.75\linewidth]{data_vietnam.jpg}
 \caption{Examples from the Vietnam test domain: pre-event Sentinel-2 (RGB), Sentinel-1 VV before and after the event, elevation, and the CEMS label (blue: permanent water; orange: flood).}
 \label{fig:data_vn}
 \end{figure}
-
-The Vietnam domain differs from training in ways that matter for the models. It has more permanent water (9.8\% of pixels against 4.7\% in training), from rivers, aquaculture ponds and paddies; more unlabelled pixels (20.5\%); and half of its chips contain flood, against 30\% in training. Its flood pixels are concentrated in two events: EMSR848 holds 72\% of the sampled flood pixels and EMSR754 24\%, so pooled Vietnam scores mostly reflect these two activations, and we report per-event results separately (\cref{sec:res_events}).

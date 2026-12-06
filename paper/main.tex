@@ -1,4 +1,4 @@
-% CS399 paper: Robust Multimodal Machine Learning for Flood Segmentation in Vietnam
+% CS399 paper: Multimodal Flood Segmentation under Geographic and Input Shift
 % Compiles with pdfLaTeX + BibTeX (Overleaf default). Build locally: latexmk -pdf main.tex
 \documentclass[11pt]{article}
 
@@ -12,10 +12,13 @@
 \usepackage{booktabs}
 \usepackage{multirow}
 \usepackage{array}
+\usepackage{makecell}
+\usepackage{amssymb}
 \usepackage{xcolor}
 \usepackage{caption}
 \usepackage{subcaption}
 \usepackage{float}
+\usepackage[section]{placeins}
 \usepackage{xurl}
 \usepackage[numbers,sort&compress]{natbib}
 \usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
@@ -33,8 +36,8 @@
 \newcommand{\iou}{\mathrm{IoU}}
 \newcommand{\ece}{\mathrm{ECE}}
 
-\title{Robust Multimodal Machine Learning for Flood Segmentation in Vietnam:\\
-\large Fusing SAR, Optical and Elevation Data and Testing Predictive Uncertainty out of Distribution}
+\title{Multimodal Flood Segmentation under Geographic and Input Shift:\\
+\large Evidence from Five Vietnamese Flood Events}
 \author{Han Dao\\
 \small CS399 Independent Study \todo{institution, advisor}\\
 \small \texttt{github.com/hanvdao/flood-segmentation}}
