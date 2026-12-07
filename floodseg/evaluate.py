@@ -143,8 +143,33 @@ def chip_rows(scores, mask, meta, tag):
     return rows
 
 
-def evaluate_loader(dl, device, shift, models, methods, temps, mc, otsu, C, max_batches, tag):
-    """One pass over a loader: every method updates its own accumulator. Returns {(method, seed): acc}, chip rows."""
+HIST_BINS = 500
+
+
+def prob_hists(p, mask, C):
+    """Per-chip histograms (B, 2C, HIST_BINS) of predicted probabilities over labelled pixels:
+    rows 0..C-1 = probability of the true class, split by true class; rows C..2C-1 = probability of
+    class c (all pixels). Enough to recompute conformal coverage and set size offline for any
+    threshold and any calibration split (paper/scripts/conformal_resplit.py)."""
+    B = p.shape[0]
+    out = torch.zeros(B, 2 * C, HIST_BINS, dtype=torch.int32)
+    for b in range(B):
+        v = mask[b] != 255
+        if not v.any():
+            continue
+        y = mask[b][v].long()
+        pb = p[b][:, v]                                   # (C, n)
+        bins = (pb.clamp(0, 1 - 1e-7) * HIST_BINS).long()
+        pt = bins.gather(0, y[None])[0]
+        for c in range(C):
+            out[b, c] = torch.bincount(pt[y == c], minlength=HIST_BINS).cpu()
+            out[b, C + c] = torch.bincount(bins[c], minlength=HIST_BINS).cpu()
+    return out
+
+
+def evaluate_loader(dl, device, shift, models, methods, temps, mc, otsu, C, max_batches, tag, hists=None):
+    """One pass over a loader: every method updates its own accumulator. Returns {(method, seed): acc}, chip rows.
+    hists: optional dict; if given, per-chip probability histograms of the ensemble methods are appended to it."""
     accs, chips = {}, []
     for i, b in enumerate(dl):
         b = apply_shift(to_device(b, device), shift)
@@ -161,9 +186,25 @@ def evaluate_loader(dl, device, shift, models, methods, temps, mc, otsu, C, max_
                     accs[key] = PixelAccumulator(C)
                 accs[key].add(sc, b["mask"])
                 chips += chip_rows(sc, b["mask"], b["meta"], {**tag, "shift": shift, "method": meth, "seed": seed})
+                if hists is not None and meth.startswith("ensemble"):
+                    h = hists.setdefault(meth, {"hist": [], "chip": [], "event": []})
+                    h["hist"].append(prob_hists(sc["mean"], b["mask"], C))
+                    h["chip"] += [m.get("chip") for m in b["meta"]]
+                    h["event"] += [m.get("event", "") for m in b["meta"]]
         if max_batches and i + 1 >= max_batches:
             break
     return accs, chips
+
+
+def save_hists(out, domain, hists):
+    if not hists:
+        return
+    arrs = {}
+    for meth, h in hists.items():
+        arrs[f"{meth}_hist"] = torch.cat(h["hist"]).numpy()
+        arrs[f"{meth}_chip"] = np.array([str(c) for c in h["chip"]])
+        arrs[f"{meth}_event"] = np.array([str(e) for e in h["event"]])
+    np.savez_compressed(out / f"hists_{domain}.npz", **arrs)
 
 
 def main(argv=None):
@@ -183,6 +224,8 @@ def main(argv=None):
                          "(same sample for every model, shift and method)")
     ap.add_argument("--grid", type=int, default=None, help="only chips on a non-overlapping grid (e.g. 256)")
     ap.add_argument("--val-chips", type=int, default=1000, help="validation chips for temperature / conformal fits")
+    ap.add_argument("--hist", action="store_true",
+                    help="also save per-chip probability histograms (clean inputs, ensemble methods) to hists_<domain>.npz")
     ap.add_argument("--set", nargs="*", default=[])
     a = ap.parse_args(argv)
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -217,8 +260,10 @@ def main(argv=None):
         for b in val_dl:
             otsu.update_fit(to_device(b, device))
         otsu.finish_fit()
+    hv = {} if a.hist else None
     accs, _ = evaluate_loader(val_dl, device, "clean", models, methods, temps, a.mc, otsu, C, a.max_batches,
-                              {"domain": "val"})
+                              {"domain": "val"}, hv)
+    save_hists(out, "val", hv)
     qs = {f"{m}/{s}": conformal_threshold(acc.true_class_probs(), a.alpha) for (m, s), acc in accs.items()}
     (out / "calibration.json").write_text(json.dumps(
         {"temperatures": temps, "conformal_q": qs, "alpha": a.alpha, "otsu_global_db": otsu.global_t,
@@ -238,8 +283,10 @@ def main(argv=None):
         ds = subsample(ds, a.max_chips, grid=a.grid)
         dl = loader(ds, a.batch_size, False, a.num_workers, device)
         for shift in a.shifts:
+            hd = {} if (a.hist and shift == "clean") else None
             accs, ch = evaluate_loader(dl, device, shift, models, methods, temps, a.mc, otsu, C, a.max_batches,
-                                       {"domain": ds.domain})
+                                       {"domain": ds.domain}, hd)
+            save_hists(out, ds.domain, hd)
             chips += ch
             for (meth, seed), acc in accs.items():
                 res = acc.result(qs.get(f"{meth}/{seed}"))
