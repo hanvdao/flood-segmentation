@@ -128,8 +128,10 @@ def main(argv=None):
             w = csv.DictWriter(fh, fieldnames=list(row)); new and w.writeheader(); w.writerow(row)
         print(f"epoch {epoch} loss {row['loss']:.4f} val {sel} {score:.4f} iou_water {res.get('iou_water', 0):.4f} "
               f"({row['secs']}s)", flush=True)
+        # write then rename, so a job killed at the session deadline never leaves a broken last.pt
         torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "sched": sched.state_dict(), "epoch": epoch,
-                    "best": max(best, score), "cfg": cfg}, run / "last.pt")
+                    "best": max(best, score), "cfg": cfg}, run / "last.pt.tmp")
+        os.replace(run / "last.pt.tmp", run / "last.pt")
         if score > best:
             best = score
             torch.save({"model": model.state_dict(), "cfg": cfg, "epoch": epoch, "seed": args.seed}, run / "best.pt")
