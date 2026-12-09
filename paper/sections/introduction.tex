@@ -19,7 +19,7 @@ This paper reports such an evaluation. I trained SAR-only, early-fusion and gate
 \paragraph{Contributions.}
 \begin{itemize}
   \item An evaluation protocol that holds out all Vietnamese tiles of GEOID-Flood (five activations) from model development and reports results per activation, with activation-level as well as tile-level resampling.
-  \item A comparison of SAR-only, early-fusion and gated mid-fusion U-Nets trained on the same data with three seeds each, against an Otsu-inspired thresholding baseline, under eight controlled input degradations.
+  \item A comparison of SAR-only, early-fusion and gated mid-fusion U-Nets trained on the same data with three seeds each, against an Otsu-inspired thresholding baseline, under eight controlled input degradations, with ablations that separate the effects of gating, model capacity and modality dropout.
   \item An analysis of five uncertainty methods under this shift, which contrasts pixel-level calibration and error ranking with empirical conformal coverage and with chip-level failure detection.
   \item Code that runs on free Kaggle GPUs, with every table generated from the released evaluation files.
 \end{itemize}

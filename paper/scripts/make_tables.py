@@ -336,5 +336,106 @@ def within_model():
     write("within_model.tex", body)
 
 
+ABL = ROOT / "docs" / "results_abl"
+
+
+def ablation():
+    """Ablation contrasts (seed-mean single models, pooled flood IoU): hierarchical (activation -> tile) 95% interval;
+    bold if the Holm-adjusted p (over every contrast in docs/results_abl/summary/ablation_pairs.csv) is below 0.05."""
+    d = pd.read_csv(ABL / "summary" / "ablation_pairs.csv")
+    comps = [("mid_all - mid_ungated", "Gate: gated $-$ ungated mid"),
+             ("early_r101 - early_all", "Capacity: R101 $-$ R18 early"),
+             ("mid_all - early_r101", "Mid (R18) $-$ early (R101)"),
+             ("early_all - early_all_nodrop", "Dropout: early, with $-$ without"),
+             ("s1_only - s1_only_nodrop", "Dropout: SAR-only, with $-$ without")]
+    shifts = [("clean", "Clean"), ("drop_s1_pre", "No pre-event S1"), ("only_s1", "SAR inputs only"),
+              ("s2_clouds", "Clouds on S2")]
+    lines = []
+    for c, cn in comps:
+        lines.append(f"\\multicolumn{{4}}{{l}}{{\\emph{{{cn}}}}} \\\\")
+        for s_, sl in shifts:
+            cells = []
+            for dom, _ in DOMAINS:
+                r = d[(d.comparison == c) & (d["shift"] == s_) & (d.domain == dom)]
+                if r.empty:
+                    cells.append("--"); continue
+                r = r.iloc[0]
+                txt = f"{r.diff_pooled:+.3f} [{r.pooled_lo:+.2f}, {r.pooled_hi:+.2f}]"
+                cells.append(f"\\textbf{{{txt}}}" if r.p_pooled_holm < 0.05 else txt)
+            if all(x == "--" for x in cells):
+                continue
+            lines.append(f"\\quad {sl} & " + " & ".join(cells) + " \\\\")
+    body = ("\\begin{tabular}{lccc}\n\\toprule\nContrast and input condition & " + " & ".join(n for _, n in DOMAINS) +
+            " \\\\\n\\midrule\n" + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
+    write("ablation.tex", body)
+
+
+def ablation_iou():
+    d = pd.read_csv(ABL / "summary" / "ablation_iou.csv")
+    d = d[d["shift"] == "clean"]
+    models = [("s1_only", "SAR-only"), ("s1_only_nodrop", "SAR-only, no modality dropout"), ("early_all", "Early fusion"),
+              ("early_all_nodrop", "Early fusion, no modality dropout"), ("early_r101", "Early fusion, ResNet-101"),
+              ("mid_all", "Gated mid fusion"), ("mid_ungated", "Ungated mid fusion")]
+    lines = []
+    for m, mn in models:
+        cells = []
+        for dom, _ in DOMAINS:
+            r = d[(d.model == m) & (d.domain == dom)]
+            cells.append("--" if r.empty else f"{r.iloc[0].iou_flood_mean:.3f} $\\pm$ {r.iloc[0].iou_flood_sd:.3f}")
+        lines.append(f"{mn} & " + " & ".join(cells) + " \\\\")
+    body = ("\\begin{tabular}{lccc}\n\\toprule\nModel & " + " & ".join(n for _, n in DOMAINS) + " \\\\\n\\midrule\n" +
+            "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
+    write("ablation_iou.tex", body)
+
+
+def cloud_severity():
+    d = pd.read_csv(ABL / "summary" / "cloud_severity.csv")
+    models = [("early_all", "Early fusion"), ("early_r101", "Early, ResNet-101"), ("early_all_nodrop", "Early, no dropout"),
+              ("mid_all", "Gated mid fusion"), ("mid_ungated", "Ungated mid fusion")]
+    cols = [("clean", 0.0)] + [("clouds", v) for v in (0.1, 0.2, 0.4, 0.6, 0.8)] + [("masked", 0.4)]
+    lines = []
+    for dom, dn in DOMAINS:
+        lines.append(f"\\multicolumn{{{len(cols) + 1}}}{{l}}{{\\emph{{{dn}}}}} \\\\")
+        for m, mn in models:
+            cells = []
+            for k, v in cols:
+                r = d[(d.domain == dom) & (d.model == m) & (d.kind == k) & (np.isclose(d.severity, v))]
+                cells.append("--" if r.empty else f"{r.iloc[0].iou_flood:.3f}")
+            lines.append(f"\\quad {mn} & " + " & ".join(cells) + " \\\\")
+    head = "Model & Clean & 10\\% & 20\\% & 40\\% & 60\\% & 80\\% & 40\\%, masked"
+    body = ("\\begin{tabular}{l" + "c" * len(cols) + "}\n\\toprule\n" + head + " \\\\\n\\midrule\n" + "\n".join(lines) +
+            "\n\\bottomrule\n\\end{tabular}\n")
+    write("cloud_severity.tex", body)
+
+
+def conformal_resplit():
+    """Coverage of ensemble conformal sets (all pixels, from the probability histograms) under three calibrations."""
+    d = pd.read_csv(ABL / "conformal" / "conformal_splits.csv")
+    d = d[d.method == "ensemble"]
+    dmap = {"geoid_test_id": "geoid_test_id_rest"}
+    lines = []
+    for m, mn in MODELS:
+        lines.append(f"\\multicolumn{{10}}{{l}}{{\\emph{{{mn}}}}} \\\\")
+        for cal, cn in (("val", "Validation"), ("id_split", "Half of ID activations"), ("mondrian", "Validation, per class")):
+            cells = []
+            for key in ("coverage", "coverage_flood", "set_size"):
+                for dom, _ in DOMAINS:
+                    dd = dmap.get(dom, dom) if cal == "id_split" else dom
+                    r = d[(d.model == m) & (d.calibration == cal) & (d.domain == dd)]
+                    if r.empty:
+                        cells.append("--"); continue
+                    r = r.iloc[0]
+                    cells.append(f"{r[key]:.3f}" if key != "set_size" else f"{r[key]:.2f}")
+            lines.append(f"\\quad {cn} & " + " & ".join(cells) + " \\\\")
+    head = ("\\multicolumn{3}{c}{Coverage, all pixels} & \\multicolumn{3}{c}{Coverage, flood pixels} & "
+            "\\multicolumn{3}{c}{Mean set size}")
+    short = ["ID", "2026", "VN"]
+    body = ("\\begin{tabular}{l" + "c" * 9 + "}\n\\toprule\n & " + head +
+            " \\\\\n\\cmidrule(lr){2-4} \\cmidrule(lr){5-7} \\cmidrule(lr){8-10}\nCalibration data & " +
+            " & ".join(short * 3) + " \\\\\n\\midrule\n" + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
+    write("conformal_resplit.tex", body)
+
+
 if __name__ == "__main__":
     main_iou(); robustness(); robustness((("geoid_heldout_2026", "Held-out 2026"),), "robustness_heldout.tex"); fusion_gain(); vietnam_events(); uncertainty(); conformal_selective(); chip_failure(); dataset(); event_macro(); chip_failure_sens(); flood_errors(); within_model()
+    ablation(); ablation_iou(); cloud_severity(); conformal_resplit()

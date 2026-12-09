@@ -15,7 +15,7 @@ All learned models are U-Nets \citep{ronneberger2015unet} with ResNet-18 encoder
   \item \textbf{Gated mid fusion.} One ResNet-18 encoder per modality. At each encoder level $\ell$, a 1$\times$1 convolution scores the features $f^{\ell}_m$ of each modality, scores of missing modalities are set to $-10^4$, and a per-pixel softmax over modalities gives weights $w^{\ell}_m$. The fused feature $\phi\big(\sum_m w^{\ell}_m f^{\ell}_m\big)$, with $\phi$ a 1$\times$1 convolution, batch normalisation and ReLU, is passed to the shared decoder. This design follows the family of gated and masked fusion networks for incomplete inputs \citep{lee2026smagnet,portales2025understanding}.
 \end{itemize}
 
-The models differ in capacity as well as in fusion (\cref{tab:size}). Mid fusion has four encoders and about 3.4 times the parameters and twice the computation of the other two. Any difference between mid and early fusion can therefore come from the gates, from the separate encoders, or from the extra capacity; this study cannot separate them (\cref{sec:limitations}).
+The models differ in capacity as well as in fusion (\cref{tab:size}). Mid fusion has four encoders and about 3.4 times the parameters and twice the computation of the other two. Any difference between mid and early fusion can therefore come from the gates, from the separate encoders, or from the extra capacity. The ablations in \cref{sec:ablation_methods} separate these three factors.
 
 \begin{table}[!htbp]
 \centering
@@ -29,6 +29,10 @@ Model & Parameters (M) & MACs (G) \\
 SAR-only & 14.3 & 5.6 \\
 Early fusion & 14.4 & 6.3 \\
 Gated mid fusion & 48.2 & 12.9 \\
+\midrule
+\multicolumn{3}{l}{\emph{Ablations}} \\
+Ungated mid fusion & 48.2 & 12.9 \\
+Early fusion, ResNet-101 encoder & 51.6 & 16.4 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -47,7 +51,18 @@ Gated mid fusion & 48.2 & 12.9 \\
 \label{fig:arch}
 \end{figure}
 
-\paragraph{Training.} All models were trained with modality dropout \citep{neverova2015moddrop}: each modality of each sample was removed with probability 0.25 (zeroed and flagged unavailable), keeping at least one. For the SAR-only model this removes the pre- or post-event image. Because every model used modality dropout, the results do not show how much of the tolerance to missing inputs comes from it. The loss was class-weighted cross-entropy (weights 1, 1.5 and 3 for background, permanent water and flood) with unlabelled pixels ignored, optimised with AdamW \citep{loshchilov2019adamw} (learning rate $3\times10^{-4}$, weight decay $10^{-2}$) and a one-cycle schedule \citep{smith2019superconvergence}, batch size 16, mixed precision, and random flips and 90$^\circ$ rotations. Each run lasted 25 epochs of 400 steps (about 11 passes over the chips), and the checkpoint with the best validation flood IoU was kept. I trained each model with three seeds, nine runs in total, in 9.1 hours on the two T4 GPUs of one free Kaggle session.
+\paragraph{Training.} All models were trained with modality dropout \citep{neverova2015moddrop}: each modality of each sample was removed with probability 0.25 (zeroed and flagged unavailable), keeping at least one. For the SAR-only model this removes the pre- or post-event image. The loss was class-weighted cross-entropy (weights 1, 1.5 and 3 for background, permanent water and flood) with unlabelled pixels ignored, optimised with AdamW \citep{loshchilov2019adamw} (learning rate $3\times10^{-4}$, weight decay $10^{-2}$) and a one-cycle schedule \citep{smith2019superconvergence}, batch size 16, mixed precision, and random flips and 90$^\circ$ rotations. Each run lasted 25 epochs of 400 steps (about 11 passes over the chips), and the checkpoint with the best validation flood IoU was kept. I trained each model with three seeds, nine runs in total, in 9.1 hours on the two T4 GPUs of one free Kaggle session.
+
+\subsection{Ablations}
+\label{sec:ablation_methods}
+
+To separate the factors behind the differences between the three main models, I trained four further models, again with three seeds each and the same data and recipe (twelve runs in two further free Kaggle sessions).
+\begin{itemize}
+  \item \textbf{Ungated mid fusion.} The mid-fusion architecture with the gate scores fixed at zero, so that the fused feature at each level is the plain mean of the available modalities' features. It has the same parameters and computation as gated mid fusion; only the learned per-pixel weighting is removed.
+  \item \textbf{Early fusion with a ResNet-101 encoder.} Early fusion with more parameters and computation than mid fusion (\cref{tab:size}). If mid fusion's advantages came from its size, this model should share them.
+  \item \textbf{No modality dropout.} Early fusion and SAR-only trained with a modality dropout probability of zero, so that every training sample had all inputs.
+\end{itemize}
+The ablations were evaluated on exactly the same 1,000 chips per domain as the main models, with temperatures and conformal thresholds fitted on the same validation chips. I compare each ablation with its reference model by the paired difference in pooled flood IoU of single networks (mean over seeds), with hierarchical-bootstrap intervals and a Holm correction over all 78 contrasts computed (5 contrasts, 3 domains, up to 6 input conditions).
 
 \subsection{Otsu-inspired baseline}
 
@@ -58,6 +73,8 @@ As a non-learned reference I implemented thresholding with change detection in t
 For each model I compared five predictive distributions: the softmax of a single network (averaged over the three seeds); temperature scaling \citep{guo2017calibration} fitted per network on validation NLL; MC dropout \citep{gal2016dropout} with 10 passes of the head dropout (first seed); the deep ensemble \citep{lakshminarayanan2017ensembles} of the three seeds; and the ensemble of temperature-scaled networks. The fitted temperatures were 0.73--0.86 for mid fusion, 0.85--0.89 for SAR-only and 0.90--1.30 for early fusion. The pixel uncertainty score is the predictive entropy.
 
 \paragraph{Conformal sets.} I applied split conformal prediction with the least-ambiguous set-valued classifier \citep{sadinle2019lac}: the score is $1 - p_y(x)$ for the true class; $\hat q$ is its $\lceil (n+1)(1-\alpha) \rceil$-th smallest value with $\alpha = 0.1$; the predicted set is $\{c : p_c(x) \ge 1 - \hat q\}$. Here $n$ is the number of \emph{pixels}: a random sample of up to 2 million labelled pixels from 1,000 validation chips. Two properties of this setup void the usual finite-sample guarantee. First, the validation chips were also used to select checkpoints and fit temperatures, so the calibration data are not independent of model selection. Second, pixels from the same chip are spatially correlated, so they are not exchangeable units \citep{viti2026consign}. I therefore report \emph{empirical marginal coverage}, the share of test pixels whose true class is in the set, together with the mean set size, and do not claim a coverage guarantee.
+
+To ask whether the calibration data or the shift explain the coverage in Vietnam, I recomputed coverage from per-chip histograms of the ensembles' predicted probabilities (500 bins), which include every labelled pixel, under three calibrations: the validation pixels as above; half of the ID-test activations, drawn at random 200 times, which played no part in training or model selection, with the other half as the ID test; and class-conditional (Mondrian) thresholds fitted separately for each true class on the validation pixels \citep{angelopoulos2021gentle}. Thresholds are rounded to a bin edge, which makes the sets slightly larger than exact split conformal sets.
 
 \subsection{Controlled input shifts}
 
@@ -70,7 +87,7 @@ To separate the effect of degraded inputs from the effect of location, I evaluat
   \item \textbf{Misregistration}: S2 and DEM shifted by 3 pixels (30\,m) relative to SAR.
   \item \textbf{DEM noise}: Gaussian noise on all DEM channels, equivalent to 5\,m on the relative-height channel.
 \end{itemize}
-These are simulations at a single severity each. Degradations of S2 or the DEM leave the SAR-only model unchanged.
+These are simulations at a single severity each. For the clouds I also evaluated the ensembles at coverages of 10, 20, 60 and 80\%, and at 40\% with the cloudy pixels set to zero, the normalised band mean, instead of a bright value (\emph{masked clouds}). The masked condition mimics an upstream cloud mask that blanks invalid pixels without flagging the modality as missing. Degradations of S2 or the DEM leave the SAR-only model unchanged.
 
 \subsection{Metrics}
 
