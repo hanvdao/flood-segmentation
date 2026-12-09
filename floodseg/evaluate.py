@@ -144,6 +144,7 @@ def chip_rows(scores, mask, meta, tag):
 
 
 HIST_BINS = 500
+PIXEL_BUDGET = 2_000_000  # pixels per (domain, shift, method, seed) kept for ECE, AUROC, AURC, conformal
 
 
 def prob_hists(p, mask, C):
@@ -171,6 +172,10 @@ def evaluate_loader(dl, device, shift, models, methods, temps, mc, otsu, C, max_
     """One pass over a loader: every method updates its own accumulator. Returns {(method, seed): acc}, chip rows.
     hists: optional dict; if given, per-chip probability histograms of the ensemble methods are appended to it."""
     accs, chips = {}, []
+    # spread the pixel subsample of PixelAccumulator over every batch (it stops sampling once full, so a
+    # fixed per-batch quota would leave the last batches, i.e. the last events, out of the pixel metrics)
+    n_batches = min(len(dl), max_batches) if max_batches else len(dl)
+    per_batch = max(1, PIXEL_BUDGET // max(1, n_batches))
     for i, b in enumerate(dl):
         b = apply_shift(to_device(b, device), shift)
         logits = forward_all(models, b) if models else []
@@ -183,7 +188,7 @@ def evaluate_loader(dl, device, shift, models, methods, temps, mc, otsu, C, max_
                 sc = scores_from_samples(p)
                 key = (meth, seed)
                 if key not in accs:
-                    accs[key] = PixelAccumulator(C)
+                    accs[key] = PixelAccumulator(C, max_pixels=PIXEL_BUDGET, per_batch=per_batch)
                 accs[key].add(sc, b["mask"])
                 chips += chip_rows(sc, b["mask"], b["meta"], {**tag, "shift": shift, "method": meth, "seed": seed})
                 if hists is not None and meth.startswith("ensemble"):

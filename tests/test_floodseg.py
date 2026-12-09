@@ -183,3 +183,21 @@ def test_subsample_spreads_events(geoid_root):
 
     ds = subsample(GEOIDFlood(geoid_root, "all", train=False), 4, grid=128)
     assert 0 < len(ds) <= 4 and all(k[0][1] % 128 == 0 and k[0][2] % 128 == 0 for k in ds.samples)
+
+
+def test_pixel_sample_covers_all_batches():
+    """The pixel subsample for ECE/AUROC/conformal must include the last batches (regression: a fixed
+    per-batch quota filled the buffer after ~100 batches and silently dropped the remaining chips)."""
+    import torch
+    from floodseg import evaluate as ev
+    from floodseg.uncertainty import PixelAccumulator
+    n_batches, budget = 50, 1000
+    acc = PixelAccumulator(3, max_pixels=budget, per_batch=budget // n_batches)
+    for i in range(n_batches):
+        p = torch.full((1, 3, 8, 8), 1 / 3)
+        sc = {"mean": p, "entropy": torch.full((1, 8, 8), float(i)), "mi": torch.zeros(1, 8, 8),
+              "maxprob": torch.zeros(1, 8, 8)}
+        acc.add(sc, torch.zeros(1, 8, 8, dtype=torch.long))
+    seen = set(float(x) for x in np.concatenate(acc.buf["entropy"]))
+    assert seen == set(float(i) for i in range(n_batches))
+    assert ev.PIXEL_BUDGET >= 1_000_000

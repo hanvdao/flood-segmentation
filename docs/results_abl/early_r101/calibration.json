@@ -1,0 +1,25 @@
+{
+  "temperatures": [
+    1.2269469499588013,
+    1.1691341400146484,
+    1.0180023908615112
+  ],
+  "conformal_q": {
+    "single/seed0": 0.14453130960464478,
+    "single/seed1": 0.12454491853713989,
+    "single/seed2": 0.20956456661224365,
+    "temp/seed0": 0.20306861400604248,
+    "temp/seed1": 0.16706985235214233,
+    "temp/seed2": 0.21487724781036377,
+    "ensemble/all": 0.16140592098236084,
+    "ensemble_temp/all": 0.19458961486816406
+  },
+  "alpha": 0.1,
+  "otsu_global_db": null,
+  "checkpoints": [
+    "runs_full/early_r101_seed0/best.pt",
+    "runs_full/early_r101_seed1/best.pt",
+    "runs_full/early_r101_seed2/best.pt"
+  ],
+  "val_chips": 1000
+}
