@@ -83,6 +83,18 @@ case "${1:-core}" in
     python scripts/run_queue.py $J --gpus ${GPUS:-auto} --log results_abl/logs
     for f in results_abl/*/results.csv; do echo "===CSV $f==="; cat $f; echo "===END==="; done || true
     ;;
+  pixel_eval)   # Dec 2026 fix: re-run the main models so ECE, AUROC, AURC, selective IoU and conformal coverage use
+    # pixels from every chip (before the fix the pixel sample filled after 100 of 125 batches; IoU was unaffected).
+    VAL="data.val=[{name: chips, root: '${VAL_ROOT:-chips_in/**/floodseg-chips-part0/**/val_*.npz}', split: val, domain: geoid_val, exclude_tiles: data/subset/vietnam_tiles.txt}]"
+    E="python -m floodseg.evaluate --config ${FULL_CFG:-configs/geoid_full.yaml} ${EVAL_ARGS:---max-chips 1000 --grid 256 --num-workers 2} --hist"
+    J=results_pix/jobs_eval.txt; mkdir -p results_pix
+    : > $J
+    for r in mid_all early_all s1_only; do
+      echo "$E --ckpt runs_full/${r}_seed0/best.pt runs_full/${r}_seed1/best.pt runs_full/${r}_seed2/best.pt --shifts clean s2_clouds --out results_pix/$r --set \"$VAL\"" >> $J
+    done
+    python scripts/run_queue.py $J --gpus ${GPUS:-auto} --log results_pix/logs
+    for f in results_pix/*/results.csv results_pix/*/calibration.json; do echo "===CSV $f==="; cat $f; echo "===END==="; done || true
+    ;;
   core)   # RQ1: does fusion help, and which kind?
     $T --set run_name=s1_only model.fusion=early "model.modalities=[s1_post,s1_pre]"
     $T --set run_name=s1_dem  model.fusion=early "model.modalities=[s1_post,s1_pre,dem]"
