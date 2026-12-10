@@ -1,0 +1,8 @@
+temperatures [0.889, 0.868, 0.859]; otsu threshold None
+geoid_test_id          clean        ensemble      all   iou_flood 0.516 ece 0.015 auroc_err 0.916 iou_flood@80%cov 0.578
+geoid_test_id          clean        ensemble_temp all   iou_flood 0.516 ece 0.006 auroc_err 0.916 iou_flood@80%cov 0.594
+geoid_heldout_2026     clean        ensemble      all   iou_flood 0.621 ece 0.008 auroc_err 0.938 iou_flood@80%cov 0.843
+geoid_heldout_2026     clean        ensemble_temp all   iou_flood 0.621 ece 0.006 auroc_err 0.938 iou_flood@80%cov 0.848
+vietnam_geoid          clean        ensemble      all   iou_flood 0.521 ece 0.003 auroc_err 0.919 iou_flood@80%cov 0.555
+vietnam_geoid          clean        ensemble_temp all   iou_flood 0.522 ece 0.011 auroc_err 0.919 iou_flood@80%cov 0.559
+wrote results_abl/s1_only_extra/results.csv and chips.csv.gz

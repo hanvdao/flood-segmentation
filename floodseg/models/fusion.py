@@ -67,7 +67,7 @@ def stack(batch, mods):
 
 
 class EarlyFusion(nn.Module):
-    def __init__(self, modalities, n_classes=3, encoder="resnet34", pretrained=True, dropout=0.2):
+    def __init__(self, modalities, n_classes=3, encoder="resnet34", pretrained=True, dropout=0.2, gate=None):
         super().__init__()
         self.mods = list(modalities)
         in_ch = sum(CHANNELS[m] for m in self.mods) + len(self.mods)  # + availability flags
@@ -83,15 +83,22 @@ class EarlyFusion(nn.Module):
 
 
 class GatedFusion(nn.Module):
-    """Per-pixel softmax over modalities; unavailable modalities get zero weight."""
+    """Per-pixel softmax over modalities; unavailable modalities get zero weight.
+    gated=False (ablation): no learned scores, every available modality gets equal weight
+    (a masked mean), with the same projection afterwards."""
 
-    def __init__(self, ch, n_mod):
+    def __init__(self, ch, n_mod, gated=True):
         super().__init__()
-        self.score = nn.ModuleList([nn.Conv2d(ch, 1, 1) for _ in range(n_mod)])
+        self.gated = gated
+        self.score = nn.ModuleList([nn.Conv2d(ch, 1, 1) for _ in range(n_mod)] if gated else [])
         self.proj = nn.Sequential(nn.Conv2d(ch, ch, 1, bias=False), nn.BatchNorm2d(ch), nn.ReLU(inplace=True))
 
     def forward(self, feats, avail):
-        s = torch.cat([sc(f) for sc, f in zip(self.score, feats)], 1)  # (B, M, h, w)
+        if self.gated:
+            s = torch.cat([sc(f) for sc, f in zip(self.score, feats)], 1)  # (B, M, h, w)
+        else:
+            B, _, h, w_ = feats[0].shape
+            s = feats[0].new_zeros(B, len(feats), h, w_)
         s = s.masked_fill(avail[:, :, None, None] < 0.5, -1e4)
         w = torch.softmax(s, 1)
         fused = sum(w[:, i:i + 1] * f for i, f in enumerate(feats))
@@ -99,13 +106,13 @@ class GatedFusion(nn.Module):
 
 
 class MidFusion(nn.Module):
-    def __init__(self, modalities, n_classes=3, encoder="resnet34", pretrained=True, dropout=0.2):
+    def __init__(self, modalities, n_classes=3, encoder="resnet34", pretrained=True, dropout=0.2, gate=True):
         super().__init__()
         self.mods = list(modalities)
         self.encoders = nn.ModuleDict({m: make_encoder(encoder, CHANNELS[m], pretrained) for m in self.mods})
         chs = self.encoders[self.mods[0]].out_channels
         # level 0 is the raw input (not used by the decoder), so fusion starts at level 1
-        self.fuse = nn.ModuleList([nn.Identity()] + [GatedFusion(c, len(self.mods)) for c in chs[1:]])
+        self.fuse = nn.ModuleList([nn.Identity()] + [GatedFusion(c, len(self.mods), gate) for c in chs[1:]])
         self.decoder = UNetDecoder(chs)
         self.head = Head(self.decoder.out_channels, n_classes, dropout)
         self.last_gates = None
@@ -128,7 +135,7 @@ class MidFusion(nn.Module):
 
 
 class LateFusion(nn.Module):
-    def __init__(self, modalities, n_classes=3, encoder="resnet34", pretrained=True, dropout=0.2):
+    def __init__(self, modalities, n_classes=3, encoder="resnet34", pretrained=True, dropout=0.2, gate=None):
         super().__init__()
         self.mods = list(modalities)
         self.branches = nn.ModuleDict()
@@ -153,7 +160,7 @@ FUSION = {"early": EarlyFusion, "mid": MidFusion, "late": LateFusion}
 def build_model(cfg: dict) -> nn.Module:
     m = cfg["model"]
     return FUSION[m["fusion"]](m["modalities"], m.get("n_classes", 3), m.get("encoder", "resnet34"),
-                               m.get("pretrained", True), m.get("dropout", 0.2))
+                               m.get("pretrained", True), m.get("dropout", 0.2), m.get("gate", True))
 
 
 def enable_mc_dropout(model: nn.Module) -> None:

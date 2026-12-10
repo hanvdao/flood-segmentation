@@ -1,0 +1,19 @@
+{
+  "temperatures": [
+    1.300163745880127,
+    1.1337218284606934,
+    0.9027567505836487
+  ],
+  "conformal_q": {
+    "ensemble/all": 0.16111719608306885,
+    "ensemble_temp/all": 0.18728888034820557
+  },
+  "alpha": 0.1,
+  "otsu_global_db": null,
+  "checkpoints": [
+    "runs_full/early_all_seed0/best.pt",
+    "runs_full/early_all_seed1/best.pt",
+    "runs_full/early_all_seed2/best.pt"
+  ],
+  "val_chips": 1000
+}

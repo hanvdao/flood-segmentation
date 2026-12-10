@@ -1,0 +1,45 @@
+\section{Related work}
+\label{sec:related}
+
+\paragraph{Benchmarks and transfer.}
+Sen1Floods11 \citep{bonafilia2020sen1floods11} established deep flood segmentation from Sentinel-1, with 11 events and a held-out Bolivian event as a geographic test. Later datasets added elevation and hydrography (MMFlood \citep{montello2022mmflood}), multi-temporal SAR (Kuro Siwo \citep{bountos2024kurosiwo}) and many more events. GEOID-Flood \citep{chiriaco2026geoid} combines Sentinel-1 before and after the event, a pre-event Sentinel-2 image, the Copernicus DEM and three-class labels (background, permanent water, flood) for 219 CEMS activations, with an event-level split and a set of tiles from 2026 activations held out in time. Its reference results show that detecting water is much easier than separating flood from permanent water: the best binary water IoU from Sentinel-1 was 0.884, but the best flood-class IoU was 0.484, and 0.521 with early fusion of Sentinel-2 and Sentinel-1. The question of transfer has been addressed most directly by \citet{portales2025understanding}, who trained models on several flood datasets and tested them on others. They found that high within-dataset scores did not reliably carry over to unseen datasets, and that training on several datasets improved generalisation. \citet{tulbure2025terramind} fine-tuned the TerraMind foundation model \citep{jakubik2025terramind} on 85 events and compared it with U-Nets across datasets. These studies hold out datasets rather than a country, and do not include Vietnamese events as a separate test. Outside flood mapping, WILDS \citep{koh2021wilds} made evaluation under geographic and temporal shift a standard benchmark practice, including for satellite imagery; this study applies the same idea to the events of one country.
+
+\paragraph{Fusion and missing modalities.}
+Fusion designs range from early fusion, which stacks all bands as input channels, to mid-level fusion with an encoder per modality, to late fusion of predictions \citep{konapala2021s1s2,chiriaco2026geoid}. Missing optical data is the central practical problem, because tropical floods coincide with cloud. Modality dropout \citep{neverova2015moddrop} trains a network with modalities removed at random. \citet{portales2025understanding} proposed a dual-stream SAR--optical model that masks the features of a missing modality instead of imputing them. \citet{lee2026smagnet} proposed a spatially masked adaptive gated network that uses SAR as the primary input and fuses multispectral features where they are available; with the multispectral input fully missing it performed comparably to a SAR-only U-Net. The gated mid-fusion model in this study belongs to the same family and is not an algorithmic contribution. What this study adds is a test of such designs when the pre-event SAR image, rather than the optical image, is missing, and when optical data are corrupted without being flagged.
+
+\paragraph{Elevation.}
+Elevation, and especially Height Above Nearest Drainage (HAND) \citep{nobre2011hand}, tells a model where water can collect. \citet{phunjanna2026controlled} replaced terrain inputs at test time and found that flood models relied on them (IoU fell by 8.7 points without HAND and 2.2 without the DEM). They also found that model rankings changed across random seeds, which motivates the three-seed design here. Flat deltas carry little elevation signal, so reliance on terrain is a plausible failure mode in Vietnam.
+
+\paragraph{Flood mapping in Vietnam.}
+Vietnamese studies have mostly used Sentinel-1 alone within one region: Otsu thresholding of VH time series in the Mekong Delta \citep{tran2022otsu}, a CNN, MLP and random forest in An Giang \citep{lam2023mekong}, and segmentation networks on X-band ASNARO-2 SAR in Quang Nam \citep{quang2025asnaro}. \citet{schmid2025coastal} studied coastal urban floods in central Vietnam, \citet{vu2022mekong} released MODIS-based flood maps of the Mekong Delta, and \citet{hardy2026hcmc} compiled 425 reported flood observations in Ho Chi Minh City. Most of these studies report accuracy over all pixels, which is dominated by background; this paper reports flood-class IoU throughout.
+
+\paragraph{Uncertainty and conformal prediction.}
+Standard uncertainty methods include softmax confidence \citep{hendrycks2017baseline}, temperature scaling \citep{guo2017calibration}, Monte Carlo dropout \citep{gal2016dropout,kendall2015bayesian} and deep ensembles \citep{lakshminarayanan2017ensembles}. \citet{ovadia2019trust} showed that their calibration degrades as test data shift away from training, least so for ensembles. For flood mapping, \citet{hertel2023probabilistic} applied a Bayesian CNN to Sentinel-1 water segmentation, and \citet{banerjee2026explainable} reported overconfident SAR flood models (ECE about 0.07). How pixel uncertainty is aggregated into an image-level score is itself a design choice, and \citet{kahl2024values} showed that it strongly affects whether uncertainty identifies failures in segmentation. Split conformal prediction \citep{angelopoulos2021gentle,sadinle2019lac} gives prediction sets with a coverage guarantee if calibration and test data are exchangeable. It has been applied to semantic segmentation \citep{mossina2024conformal} and to Sentinel-2 flood segmentation \citep{konidakis2025conformal}. Two recent results are directly relevant. \citet{viti2026consign} pointed out that pixel-wise conformal prediction ignores spatial correlation between pixels, so pixels of one image are not exchangeable units. \citet{nisfer2026crc} applied conformal risk control to Sentinel-1 flood maps with leave-one-event-out calibration and found that controlling omission risk under event shift often required labelling every valid pixel as flooded; they recommended reporting event-level outcomes. The present study is consistent with that recommendation: it reports conformal coverage as an empirical quantity and examines failures at the level of chips and events.
+
+\paragraph{Positioning.}
+\Cref{tab:positioning} summarises how the closest studies relate to this one. The marks record what each paper states as a focus in the text I read; a blank does not mean the paper contains nothing on that topic.
+
+\begin{table}[!htbp]
+\centering
+\caption{Closest related studies. ``Missing inputs'': missing or incomplete modalities tested at inference. ``Held-out region/data'': evaluation on a country, event set or dataset not used for training. ``Region-level failures'': failure detection or reporting at the chip, event or map level rather than per pixel.}
+\label{tab:positioning}
+\small
+\begin{tabular}{p{4.2cm}p{2.3cm}cccc c}
+\toprule
+Study & Modalities & \makecell{Missing\\inputs} & \makecell{Held-out\\region/data} & Vietnam & \makecell{Calibration/\\conformal} & \makecell{Region-level\\failures} \\
+\midrule
+Sen1Floods11 \citep{bonafilia2020sen1floods11} & S1, S2 & & \checkmark & & & \\
+GEOID-Flood \citep{chiriaco2026geoid} & S1, S2, DEM & & \checkmark & & & \\
+\citet{portales2025understanding} & S1, S2 & \checkmark & \checkmark & & & \\
+\citet{lee2026smagnet} & S1, S2 & \checkmark & & & & \\
+\citet{tulbure2025terramind} & S1, S2 & & \checkmark & & & \\
+\citet{phunjanna2026controlled} & S1, S2, terrain & \checkmark & \checkmark & & & \\
+\citet{banerjee2026explainable} & S1 & & & & \checkmark & \\
+\citet{konidakis2025conformal} & S2 & & & & \checkmark & \\
+\citet{nisfer2026crc} & S1 & & \checkmark & & \checkmark & \checkmark \\
+Vietnamese studies \citep{tran2022otsu,lam2023mekong,quang2025asnaro} & S1 or X-band SAR & & & \checkmark & & \\
+\midrule
+This study & S1, S2, DEM & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark \\
+\bottomrule
+\end{tabular}
+\end{table}
