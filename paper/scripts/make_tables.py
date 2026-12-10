@@ -24,6 +24,20 @@ SHIFTS = [("clean", "Clean"), ("drop_s1_pre", "No pre-event S1"), ("drop_s2_pre"
           ("dem_noise", "DEM noise")]
 
 
+PV_FILE = RES / "event_level" / "pvalues_b10k.csv"
+PV = pd.read_csv(PV_FILE) if PV_FILE.exists() else None
+
+
+def holm_p(table, fallback, **keys):
+    """Holm-adjusted p from the 10,000-resample re-run (paper/scripts/significance.py) when available."""
+    if PV is None:
+        return fallback
+    m = PV[PV.table == table]
+    for k, v in keys.items():
+        m = m[m[k] == v]
+    return float(m.p_holm_b10k.iloc[0]) if len(m) == 1 else fallback
+
+
 def f3(x):
     return "--" if pd.isna(x) else f"{x:.3f}"
 
@@ -124,7 +138,7 @@ def fusion_gain():
                     cells.append("--"); continue
                 r = r.iloc[0]
                 txt = f"{r.diff_iou_flood:+.3f} [{r.ci_lo:+.2f}, {r.ci_hi:+.2f}]"
-                if r.p_holm < 0.05:
+                if holm_p("fusion_gain_tile", r.p_holm, domain=dom, shift=s, comparison=c) < 0.05:
                     txt = f"\\textbf{{{txt}}}"
                 hr = h[(h.domain == dom) & (h["shift"] == s) & (h.comparison == c)]
                 if len(hr) and (hr.pooled_lo.iloc[0] > 0 or hr.pooled_hi.iloc[0] < 0):
@@ -327,7 +341,8 @@ def within_model():
                     cells.append("--"); continue
                 r = r.iloc[0]
                 txt = f"{r.diff_pooled:+.3f} [{r.pooled_lo:+.2f}, {r.pooled_hi:+.2f}]"
-                cells.append(f"\\textbf{{{txt}}}" if r.p_pooled_holm < 0.05 else txt)
+                p = holm_p("within_model", r.p_pooled_holm, domain=dom, model=m, comparison=c)
+                cells.append(f"\\textbf{{{txt}}}" if p < 0.05 else txt)
             if all(x == "--" for x in cells):
                 continue
             lines.append(f"{mn} & {cn} & " + " & ".join(cells) + " \\\\")
@@ -361,7 +376,8 @@ def ablation():
                     cells.append("--"); continue
                 r = r.iloc[0]
                 txt = f"{r.diff_pooled:+.3f} [{r.pooled_lo:+.2f}, {r.pooled_hi:+.2f}]"
-                cells.append(f"\\textbf{{{txt}}}" if r.p_pooled_holm < 0.05 else txt)
+                p = holm_p("ablation", r.p_pooled_holm, domain=dom, shift=s_, comparison=c)
+                cells.append(f"\\textbf{{{txt}}}" if p < 0.05 else txt)
             if all(x == "--" for x in cells):
                 continue
             lines.append(f"\\quad {sl} & " + " & ".join(cells) + " \\\\")
@@ -436,6 +452,85 @@ def conformal_resplit():
     write("conformal_resplit.tex", body)
 
 
+def vn_event_contrasts():
+    """Vietnam: difference in pooled flood IoU within each activation (seed-mean single models) and the exact
+    two-sided sign-flip p over the five activations (smallest attainable value 0.0625)."""
+    d = pd.read_csv(RES / "event_level" / "vn_event_contrasts.csv")
+    rows = [("clean", "mid_all - s1_only", "Mid $-$ SAR, clean"), ("clean", "early_all - s1_only", "Early $-$ SAR, clean"),
+            ("clean", "mid_all - early_all", "Mid $-$ early, clean"),
+            ("drop_s1_pre", "mid_all - s1_only", "Mid $-$ SAR, no pre-event S1"),
+            ("drop_s1_pre", "early_all - s1_only", "Early $-$ SAR, no pre-event S1"),
+            ("s2_clouds", "mid_all - s1_only", "Mid $-$ SAR, clouds"), ("s2_clouds", "early_all - s1_only", "Early $-$ SAR, clouds"),
+            ("s2_clouds", "mid_all - early_all", "Mid $-$ early, clouds"),
+            ("s2_clouds", "mid_all - early_r101", "Mid $-$ early R101, clouds"),
+            ("clean", "mid_all - mid_ungated", "Gated $-$ ungated mid, clean"),
+            ("drop_s1_pre", "early_all - early_all_nodrop", "Early dropout effect, no pre-event S1"),
+            ("drop_s2_pre", "early_all - early_all_nodrop", "Early dropout effect, no S2"),
+            ("only_s1", "early_all - early_all_nodrop", "Early dropout effect, SAR inputs only"),
+            ("drop_s1_pre", "s1_only - s1_only_nodrop", "SAR-only dropout effect, no pre-event S1")]
+    acts = ["EMSR399", "EMSR450", "EMSR754", "EMSR844", "EMSR848"]
+    lines = []
+    for s, c, name in rows:
+        r = d[(d["shift"] == s) & (d.comparison == c)].iloc[0]
+        cells = [f"{r[f'd_{a}']:+.3f}" for a in acts]
+        lines.append(f"{name} & {r.diff_pooled:+.3f} & " + " & ".join(cells) + f" & {int(r.n_positive)}/5 & {r.p_signflip:.3f} \\\\")
+    body = ("\\begin{tabular}{lccccccrr}\n\\toprule\n & & \\multicolumn{5}{c}{Within activation} & & \\\\\n"
+            "\\cmidrule(lr){3-7}\nContrast & Pooled & " + " & ".join(a.replace("EMSR", "") for a in acts) +
+            " & $>0$ & $p_{\\text{sign}}$ \\\\\n\\midrule\n" + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
+    write("vn_event_contrasts.tex", body)
+
+
+def vn_without():
+    """Vietnam flood IoU with all five activations, without EMSR848 and without EMSR754 (pooled / event mean)."""
+    d = pd.read_csv(RES / "event_level" / "vn_no848.csv")
+    models = [("otsu", "otsu_global", "Otsu-inspired (global)"), ("s1_only", "ensemble", "SAR-only"),
+              ("early_all", "ensemble", "Early fusion"), ("mid_all", "ensemble", "Mid fusion")]
+    lines = []
+    for s, sl in [("clean", "Clean"), ("drop_s1_pre", "No pre-event S1"), ("s2_clouds", "Clouds on S2")]:
+        lines.append(f"\\multicolumn{{7}}{{l}}{{\\emph{{{sl}}}}} \\\\")
+        for m, meth, mn in models:
+            cells = []
+            for w in ("none", "EMSR848", "EMSR754"):
+                r = d[(d.without == w) & (d["shift"] == s) & (d.model == m) & (d.method == meth)]
+                cells += ["--", "--"] if r.empty else [f"{r.iloc[0].pooled_iou:.3f}", f"{r.iloc[0].macro_iou:.3f}"]
+            lines.append(f"\\quad {mn} & " + " & ".join(cells) + " \\\\")
+    head = ("\\multicolumn{2}{c}{All five} & \\multicolumn{2}{c}{Without EMSR848} & \\multicolumn{2}{c}{Without EMSR754}")
+    body = ("\\begin{tabular}{lcccccc}\n\\toprule\n & " + head + " \\\\\n\\cmidrule(lr){2-3} \\cmidrule(lr){4-5} \\cmidrule(lr){6-7}\n"
+            "Model & Pooled & Mean & Pooled & Mean & Pooled & Mean \\\\\n\\midrule\n" + "\n".join(lines) +
+            "\n\\bottomrule\n\\end{tabular}\n")
+    write("vn_without.tex", body)
+    c = d[(d.without == "EMSR848") & d.model.str.contains(" - ")]
+    names = {"mid_all - s1_only": "Mid $-$ SAR", "early_all - s1_only": "Early $-$ SAR", "mid_all - early_all": "Mid $-$ early",
+             "mid_all - mid_ungated": "Gated $-$ ungated mid", "mid_all - early_r101": "Mid $-$ early R101",
+             "early_all - early_all_nodrop": "Early, dropout $-$ no dropout"}
+    lines = []
+    for comp, cn in names.items():
+        cells = []
+        for s in ("clean", "drop_s1_pre", "s2_clouds"):
+            r = c[(c.model == comp) & (c["shift"] == s)].iloc[0]
+            cells.append(f"{r.pooled_iou:+.3f} [{r.ci_lo:+.2f}, {r.ci_hi:+.2f}]")
+        lines.append(f"{cn} & " + " & ".join(cells) + " \\\\")
+    body = ("\\begin{tabular}{lccc}\n\\toprule\nContrast & Clean & No pre-event S1 & Clouds on S2 \\\\\n\\midrule\n" +
+            "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
+    write("vn_no848_contrasts.tex", body)
+
+
+def chip_scores():
+    d = pd.read_csv(RES / "event_level" / "chip_scores.csv")
+    lines = []
+    for dom, dn in DOMAINS:
+        lines.append(f"\\multicolumn{{6}}{{l}}{{\\emph{{{dn}}}}} \\\\")
+        for m, mn in MODELS:
+            r = d[(d.domain == dom) & (d.model == m)].iloc[0]
+            lines.append(f"\\quad {mn} & {100 * r.share_failed:.0f} & {r.auroc_mean_entropy:.2f} & {r.auroc_seed_area_sd:.2f} & "
+                         f"{r.auroc_seed_area_cv:.2f} & {1 - r.auroc_pred_flood_share:.2f} \\\\")
+    body = ("\\begin{tabular}{lccccc}\n\\toprule\nModel & Failed (\\%) & Mean entropy & Seed SD of area & "
+            "Seed CV of area & Low predicted flood \\\\\n\\midrule\n" + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
+    write("chip_scores.tex", body)
+
+
 if __name__ == "__main__":
     main_iou(); robustness(); robustness((("geoid_heldout_2026", "Held-out 2026"),), "robustness_heldout.tex"); fusion_gain(); vietnam_events(); uncertainty(); conformal_selective(); chip_failure(); dataset(); event_macro(); chip_failure_sens(); flood_errors(); within_model()
     ablation(); ablation_iou(); cloud_severity(); conformal_resplit()
+    if PV is not None:
+        vn_event_contrasts(); vn_without(); chip_scores()
