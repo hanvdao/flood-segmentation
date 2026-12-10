@@ -118,13 +118,13 @@ Differences between learned models were small. Mid fusion had the highest pooled
 \subsection{Pixel-level calibration and error ranking}
 \label{sec:res_unc}
 
-\Cref{tab:unc} reports top-label ECE and the AUROC of entropy for wrong pixels on clean inputs. Aggregate ECE remained low in all domains (0.3--3.1\%), and for a given model and method it changed by at most about one percentage point between the ID test and Vietnam. This contrasts with the ECE of about 7\% reported for Sentinel-1 flood models by \citet{banerjee2026explainable}; the fitted temperatures below one indicate that the class-weighted loss made the networks slightly underconfident on validation data. Because top-label ECE is dominated by background pixels, these values do not show that flood pixels are well calibrated.
+\Cref{tab:unc} reports top-label ECE and the AUROC of entropy for wrong pixels on clean inputs. Aggregate ECE remained low in all domains (0.3--3.0\%), and for a given model and method it changed by at most about 1.2 percentage points between the ID test and Vietnam. This contrasts with the ECE of about 7\% reported for Sentinel-1 flood models by \citet{banerjee2026explainable}; the fitted temperatures below one indicate that the class-weighted loss made the networks slightly underconfident on validation data. Because top-label ECE is dominated by background pixels, these values do not show that flood pixels are well calibrated.
 
-Temperature scaling fitted on validation data did not transfer consistently. In Vietnam it lowered ECE for mid fusion (1.43\% to 0.86\%) but raised it for early fusion (1.46\% to 2.83\%) and SAR-only (0.61\% to 1.59\%). MC dropout was never better calibrated than the plain softmax. Ensembles had the lowest NLL in Vietnam for every architecture, consistent with \citet{ovadia2019trust}, but no consistent ECE advantage. Entropy ranked pixel errors well in all domains (AUROC 0.905--0.949), with a drop of at most about 0.03 in Vietnam, and the choice of method changed AUROC by at most 0.006 within a model and domain.
+Temperature scaling fitted on validation data did not transfer consistently. In Vietnam it lowered ECE for mid fusion (1.33\% to 0.95\%) but raised it for early fusion (1.38\% to 2.74\%) and SAR-only (0.62\% to 1.54\%). MC dropout was never better calibrated than the plain softmax. Ensembles, with or without temperature scaling, had the lowest NLL in Vietnam for every architecture, consistent with \citet{ovadia2019trust}, but no consistent ECE advantage. Entropy ranked pixel errors well in all domains (AUROC 0.909--0.955), with a drop of at most about 0.03 in Vietnam, and the choice of method changed AUROC by at most 0.01 within a model and domain.
 
 \begin{table}[!htbp]
 \centering
-\caption{Pixel-level top-label calibration and error ranking on clean inputs. ECE in \%; AUROC: entropy as a score for wrong pixels; NLL in Vietnam. Computed on up to 2 million sampled pixels per domain; no intervals are given.}
+\caption{Pixel-level top-label calibration and error ranking on clean inputs. ECE in \%; AUROC: entropy as a score for wrong pixels; NLL in Vietnam. Computed on 2 million pixels sampled evenly across the 1,000 chips of each domain; no intervals are given.}
 \label{tab:unc}
 \small
 \input{tables/uncertainty}
@@ -133,7 +133,7 @@ Temperature scaling fitted on validation data did not transfer consistently. In 
 \subsection{Empirical conformal coverage and selective prediction}
 \label{sec:res_conformal}
 
-\Cref{tab:conformal} gives the empirical marginal coverage of the conformal sets. Coverage was close to the nominal 0.90 in the ID test (0.90--0.91), lower on the 2026 events (0.87--0.89) and clearly lower in Vietnam (0.81--0.84); with clouds on the optical input, mid fusion covered 0.79 of Vietnamese pixels. Mean set sizes were below one (0.82--0.86 in Vietnam), so almost every set was either a single class or empty, and coverage was lost mainly through empty sets on pixels where no class reached the threshold. As described in \cref{sec:methods}, these sets carry no formal guarantee in this setup.
+\Cref{tab:conformal} gives the empirical marginal coverage of the conformal sets. Coverage was close to the nominal 0.90 in the ID test (0.88--0.93), lower on the 2026 events (0.87--0.92) and clearly lower in Vietnam (0.78--0.86); with clouds on the optical input, mid fusion covered 0.76 of Vietnamese pixels. Mean set sizes were below one in Vietnam (0.79--0.88), so almost every set was either a single class or empty, and coverage was lost mainly through empty sets on pixels where no class reached the threshold. As described in \cref{sec:methods}, these sets carry no formal guarantee in this setup.
 
 \begin{table}[!htbp]
 \centering
@@ -143,7 +143,7 @@ Temperature scaling fitted on validation data did not transfer consistently. In 
 \input{tables/conformal}
 \end{table}
 
-\Cref{tab:conformal_resplit} recomputes coverage on every labelled pixel and varies the calibration data. With validation calibration the all-pixel values were 0.881--0.929 in the ID test and 0.790--0.861 in Vietnam. They differ from \cref{tab:conformal} by up to 0.036, in both directions, because the pixel sample behind \cref{tab:conformal} was drawn only from the first 800 of the 1,000 chips of each domain (\cref{sec:limitations}). Calibrating on half of the ID-test activations, which played no part in model development, brought coverage on the other half to 0.892--0.893, close to the nominal level, but left Vietnamese coverage at 0.796--0.820 (5th to 95th percentile over the 200 splits: 0.757--0.845). The coverage loss in Vietnam therefore reflects the shift rather than the reuse of validation data. Marginal coverage hid a larger problem: with validation calibration only 0.321--0.567 of Vietnamese flood pixels had the flood class in their set (0.370--0.554 in the ID test). Class-conditional thresholds raised flood coverage in Vietnam to 0.937--0.959 with mean set sizes of 0.92--1.05, but overall Vietnamese coverage remained 0.808--0.893.
+\Cref{tab:conformal_resplit} recomputes coverage on every labelled pixel and varies the calibration data. With validation calibration the all-pixel values were 0.881--0.929 in the ID test and 0.790--0.861 in Vietnam. They agree with the sampled values in \cref{tab:conformal} to within 0.01. Calibrating on half of the ID-test activations, which played no part in model development, brought coverage on the other half to 0.892--0.893, close to the nominal level, but left Vietnamese coverage at 0.796--0.820 (5th to 95th percentile over the 200 splits: 0.757--0.845). The coverage loss in Vietnam therefore reflects the shift rather than the reuse of validation data. Marginal coverage hid a larger problem: with validation calibration only 0.321--0.567 of Vietnamese flood pixels had the flood class in their set (0.370--0.554 in the ID test). Class-conditional thresholds raised flood coverage in Vietnam to 0.937--0.959 with mean set sizes of 0.92--1.05, but overall Vietnamese coverage remained 0.808--0.893.
 
 \begin{table}[!htbp]
 \centering
@@ -153,7 +153,7 @@ Temperature scaling fitted on validation data did not transfer consistently. In 
 \input{tables/conformal_resplit}
 \end{table}
 
-The risk--coverage curves (\cref{fig:rc}) tell a similar story. AURC was two to three and a half times higher in Vietnam than in the ID test. When the 10\% most uncertain pixels were withheld, the flood IoU of the mid-fusion ensemble on the remaining pixels rose from 0.544 to 0.703 in the ID test and from 0.621 to 0.825 on the 2026 events, but only from 0.550 to 0.570 in Vietnam. In Vietnam, a larger share of the errors occurred on pixels with low entropy.
+The risk--coverage curves (\cref{fig:rc}) tell a similar story. AURC was two and a half to three and a half times higher in Vietnam than in the ID test. When the 10\% most uncertain pixels were withheld, the flood IoU of the mid-fusion ensemble on the remaining pixels rose from 0.544 to 0.721 in the ID test and from 0.621 to 0.837 on the 2026 events, but only from 0.550 to 0.660 in Vietnam. In Vietnam, a larger share of the errors occurred on pixels with low entropy.
 
 \begin{figure}[!htbp]
 \centering
