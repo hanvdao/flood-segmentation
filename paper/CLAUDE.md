@@ -14,3 +14,6 @@
 - The paper is an empirical audit: report pooled and event-macro IoU, call conformal results
   "empirical marginal coverage", and call the threshold baseline "Otsu-inspired".
 - Build check: `cd paper && latexmk -pdf -interaction=nonstopmode main.tex`.
+- Han's choices (Dec 10): no GitHub link or code-availability section, no Kaggle/compute mentions in the text,
+  no Baseline/Compute/Reference-label/Remaining-ablation limitation bullets, no TGIS Hanoi citation, no AI
+  acknowledgement (written elsewhere). Acknowledgements list the literature the self-directed study drew on.

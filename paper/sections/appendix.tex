@@ -105,14 +105,10 @@
 \end{table}
 
 \FloatBarrier
-\section{Reproducibility}
+\section{Data and evaluation details}
 \label{app:repro}
 
-\paragraph{Pipeline.} \path{scripts/prep_chips.py} cuts the training chips in CPU-only Kaggle sessions; \path{floodseg/train.py} trains one run from \path{configs/geoid_full.yaml}; \path{scripts/run_queue.py} runs jobs on both GPUs of a Kaggle session; \path{floodseg/evaluate.py} writes per-seed, per-method and per-condition results and per-chip pixel counts; \path{scripts/summarize_results.py} computes tile-bootstrap intervals, paired differences, per-activation and chip-level tables; \path{paper/scripts/event_level.py} computes event-level IoU, hierarchical bootstrap intervals, Holm-adjusted tests and chip-failure sensitivity; \path{paper/scripts/ablation_level.py} computes the ablation contrasts and the cloud-severity table; \path{paper/scripts/conformal_resplit.py} recomputes conformal coverage from probability histograms under other calibration splits; \path{paper/scripts/model_size.py} counts parameters and operations; \path{paper/scripts/significance.py} recomputes bootstrap $p$-values with 10,000 resamples and produces the event-level, seed-pair, EMSR848 and chip-score checks; \path{paper/scripts/make_teaser.py} draws \cref{fig:teaser}; and \path{paper/scripts/make_tables.py} writes every \LaTeX{} table in this paper.
-
 \paragraph{Data.} GEOID-Flood, Hugging Face dataset \path{links-ads/geoid-flood}, revision tag \texttt{v1.1}. Vietnamese tiles: catalogue country field, 383 tiles in activations EMSR399, EMSR450, EMSR754, EMSR844 and EMSR848.
-
-\paragraph{Compute.} Chip preparation: two CPU sessions. Training: one Kaggle session with two T4 GPUs, 32,878\,s for nine runs. Evaluation: one session of the same type. Ablations: two training sessions and one evaluation session (10,843\,s) of the same type. A second evaluation session (3,186\,s) recomputed the pixel-level metrics of the three main models on clean and cloudy inputs after an error in the pixel sampler, which had drawn the sample only from the first 800 chips of each domain, was fixed (\path{paper/scripts/apply_pixel_rerun.py}); IoU values come from the first evaluation. All compute was free.
 
 \paragraph{Evaluation settings.} 1,000 chips per domain on a non-overlapping 256\,px grid; 1,000 validation chips for temperature, conformal and threshold fits (also used for checkpoint selection); 10 MC dropout passes; $\alpha=0.1$; 15 ECE bins; 2 million pixels per domain, sampled evenly across all chips, for pixel metrics; 500-bin probability histograms over all pixels for \cref{tab:conformal_resplit}; 2,000 tile-bootstrap and 1,000 hierarchical-bootstrap resamples.
 

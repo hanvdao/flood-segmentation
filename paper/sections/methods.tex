@@ -85,12 +85,12 @@ Early fusion, ResNet-101 encoder & 51.6 & 16.4 \\
 \label{fig:arch}
 \end{figure}
 
-\paragraph{Training.} All models were trained with modality dropout \citep{neverova2015moddrop}: each modality of each sample was removed with probability 0.25 (zeroed and flagged unavailable), keeping at least one. For the SAR-only model this removes the pre- or post-event image. The loss was class-weighted cross-entropy (weights 1, 1.5 and 3 for background, permanent water and flood) with unlabelled pixels ignored, optimised with AdamW \citep{loshchilov2019adamw} (learning rate $3\times10^{-4}$, weight decay $10^{-2}$) and a one-cycle schedule \citep{smith2019superconvergence}, batch size 16, mixed precision, and random flips and 90$^\circ$ rotations. Each run lasted 25 epochs of 400 steps (about 11 passes over the chips), and the checkpoint with the best validation flood IoU was kept. I trained each model with three seeds, nine runs in total, in 9.1 hours on the two T4 GPUs of one free Kaggle session.
+\paragraph{Training.} All models were trained with modality dropout \citep{neverova2015moddrop}: each modality of each sample was removed with probability 0.25 (zeroed and flagged unavailable), keeping at least one. For the SAR-only model this removes the pre- or post-event image. The loss was class-weighted cross-entropy (weights 1, 1.5 and 3 for background, permanent water and flood) with unlabelled pixels ignored, optimised with AdamW \citep{loshchilov2019adamw} (learning rate $3\times10^{-4}$, weight decay $10^{-2}$) and a one-cycle schedule \citep{smith2019superconvergence}, batch size 16, mixed precision, and random flips and 90$^\circ$ rotations. Each run lasted 25 epochs of 400 steps (about 11 passes over the chips), and the checkpoint with the best validation flood IoU was kept. I trained each model with three seeds, nine runs in total.
 
 \subsection{Ablations}
 \label{sec:ablation_methods}
 
-To separate the factors behind the differences between the three main models, I trained four further models, again with three seeds each and the same data and recipe (twelve runs in two further free Kaggle sessions).
+To separate the factors behind the differences between the three main models, I trained four further models, again with three seeds each and the same data and recipe (twelve runs).
 \begin{itemize}
   \item \textbf{Ungated mid fusion.} The mid-fusion architecture with the gate scores fixed at zero, so that the fused feature at each level is the plain mean of the available modalities' features. It has the same parameters and computation as gated mid fusion; only the learned per-pixel weighting is removed.
   \item \textbf{Early fusion with a ResNet-101 encoder.} Early fusion with more parameters and computation than mid fusion (\cref{tab:size}). If mid fusion's advantages came from its size, this model should share them.
