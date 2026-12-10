@@ -6,7 +6,7 @@ I evaluated SAR-only, early-fusion and gated mid-fusion models after excluding a
 Several questions remain open. Training with simulated clouds, or with cloud flags passed to the model, may close the gap between fusion and SAR-only under clouds, and a model that shares one encoder across modalities would test the role of separate encoders directly. Flood-class coverage of conformal sets was poor under marginal calibration and needs class-conditional or event-grouped methods. Real cloud masks at several cloud levels, conformal calibration on data held out from model selection and grouped by tile, a model fine-tuned on Vietnamese events (for example leaving one activation out at a time) as an in-domain reference, and additional Vietnamese events, particularly from the Mekong Delta and urban areas, would make the conclusions less dependent on the particular choices made here.
 
 \section*{Acknowledgements}
-\todo{advisor, course}. Data: GEOID-Flood (CC BY 4.0), derived from Copernicus Sentinel data and Copernicus Emergency Management Service flood delineations. Compute: Kaggle.
+I thank Mykel Kochenderfer for advising this independent study (CS399, Stanford University). Data: GEOID-Flood (CC BY 4.0), derived from Copernicus Sentinel data and Copernicus Emergency Management Service flood delineations.
 
 \section*{Code and data availability}
 Code, configuration files, evaluation outputs and the scripts that generate every table are at \url{https://github.com/hanvdao/flood-segmentation} (\path{docs/results_full}, \path{docs/results_abl} and \path{paper/scripts}).
