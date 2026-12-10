@@ -16,8 +16,19 @@ This paper reports such an evaluation. I trained SAR-only, early-fusion and gate
   \item[\textbf{RQ3}] Do common uncertainty estimates remain calibrated, and do they identify failures, when the test data come from Vietnam?
 \end{enumerate}
 
-\paragraph{Contributions.}
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{teaser_vietnam.png}
+\caption{Flood IoU on the five Vietnamese activations (ensembles; baseline: global threshold, shown where it was evaluated) under clean and degraded inputs, with 95\% tile-bootstrap intervals. Fusion keeps its accuracy without the pre-event SAR image, where SAR-only collapses, but falls below SAR-only when unflagged synthetic clouds cover the optical image.}
+\label{fig:teaser}
+\end{figure}
+
+\paragraph{Contributions.} The models are standard; the contribution is a set of findings from a controlled audit (\cref{fig:teaser}), and the protocol that produced them.
 \begin{itemize}
+  \item \textbf{Missing inputs.} Fusion models kept their accuracy when the pre-event SAR image was withheld, while SAR-only lost up to 0.24 IoU in Vietnam, and ablations show that this tolerance comes from training with modality dropout rather than from fusion as such.
+  \item \textbf{Corrupted inputs.} Unflagged synthetic clouds on the optical image pushed both fusion models below SAR-only. Models trained without modality dropout lost less, so the same training choice helps with flagged and hurts with unflagged degradation; mid fusion's smaller loss is not explained by its gates or its size.
+  \item \textbf{Uncertainty at the scale of use.} Pixel-level calibration stayed good in Vietnam, but empirical conformal coverage fell, only 0.32--0.57 of Vietnamese flood pixels had the flood class in their conformal set, and failed chips had \emph{lower} mean entropy than successful ones.
+  \item \textbf{Event-level reporting.} Results per activation, with event-level sign tests and an analysis without the dominant event, show which Vietnamese conclusions hold across events and how much the pooled score depends on one flood.
   \item An evaluation protocol that holds out all Vietnamese tiles of GEOID-Flood (five activations) from model development and reports results per activation, with activation-level as well as tile-level resampling.
   \item A comparison of SAR-only, early-fusion and gated mid-fusion U-Nets trained on the same data with three seeds each, against an Otsu-inspired thresholding baseline, under eight controlled input degradations, with ablations that separate the effects of gating, model capacity and modality dropout.
   \item An analysis of five uncertainty methods under this shift, which contrasts pixel-level calibration and error ranking with empirical conformal coverage and with chip-level failure detection.

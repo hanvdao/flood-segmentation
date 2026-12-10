@@ -39,6 +39,40 @@ Early fusion, ResNet-101 encoder & 51.6 & 16.4 \\
 
 \begin{figure}[!htbp]
 \centering
+\begin{tikzpicture}[font=\footnotesize, >=stealth,
+  inp/.style={draw, rounded corners=2pt, fill=gray!10, minimum height=5mm, minimum width=15mm, align=center},
+  enc/.style={draw, rounded corners=2pt, fill=blue!8, minimum height=5mm, minimum width=14mm, align=center},
+  fus/.style={draw, rounded corners=2pt, fill=teal!12, minimum height=24mm, minimum width=17mm, align=center},
+  dec/.style={draw, rounded corners=2pt, fill=orange!12, minimum height=5mm, minimum width=17mm, align=center}]
+  % SAR-only
+  \node[anchor=west] at (-1.2,4.6) {\textbf{SAR-only}};
+  \node[inp] (a1) at (0.6,4.0) {S1 post, S1 pre};
+  \node[enc] (a2) at (3.1,4.0) {ResNet-18};
+  \node[dec] (a3) at (5.6,4.0) {U-Net decoder};
+  \node[inp] (a4) at (8.2,4.0) {3-class map};
+  \draw[->] (a1) -- (a2); \draw[->] (a2) -- (a3); \draw[->] (a3) -- (a4);
+  % Early fusion
+  \node[anchor=west] at (-1.2,3.1) {\textbf{Early fusion}};
+  \node[inp] (b1) at (0.6,2.5) {all inputs\\[-1pt](21 channels)};
+  \node[enc] (b2) at (3.1,2.5) {ResNet-18};
+  \node[dec] (b3) at (5.6,2.5) {U-Net decoder};
+  \node[inp] (b4) at (8.2,2.5) {3-class map};
+  \draw[->] (b1) -- (b2); \draw[->] (b2) -- (b3); \draw[->] (b3) -- (b4);
+  % Mid fusion
+  \node[anchor=west] at (-1.2,1.55) {\textbf{Mid fusion}};
+  \foreach \y/\n/\l in {0.95/c1/S1 post, 0.25/c2/S1 pre, -0.45/c3/S2 pre, -1.15/c4/DEM} {
+    \node[inp] (\n) at (0.6,\y) {\l};
+    \node[enc] (e\n) at (3.1,\y) {ResNet-18};
+    \draw[->] (\n) -- (e\n);
+  }
+  \node[fus] (g) at (5.4,-0.1) {gated sum\\per level\\[2pt]$\sum_m w^\ell_m f^\ell_m$\\[2pt]masked by\\availability};
+  \foreach \n in {c1,c2,c3,c4} { \draw[->] (e\n.east) -- (g.west |- e\n.east); }
+  \node[dec] (d) at (7.6,-0.1) {U-Net\\decoder};
+  \node[inp] (o) at (9.4,-0.1) {3-class\\map};
+  \draw[->] (g) -- (d); \draw[->] (d) -- (o);
+\end{tikzpicture}
+
+\vspace{4pt}
 \small
 \setlength{\fboxsep}{6pt}
 \fbox{\begin{minipage}{0.95\linewidth}
@@ -47,7 +81,7 @@ Early fusion, ResNet-101 encoder & 51.6 & 16.4 \\
 \textbf{Mid fusion:} S1 post $\rightarrow$ Enc$_1$;\; S1 pre $\rightarrow$ Enc$_2$;\; S2 pre $\rightarrow$ Enc$_3$;\; DEM $\rightarrow$ Enc$_4$\\
 \hspace*{2em}at each level $\ell$: $w^\ell = \mathrm{softmax}_m\big(\mathrm{conv}_{1\times1}(f^\ell_m)\ \text{masked by availability}\big)$, fused $=\phi(\sum_m w^\ell_m f^\ell_m)$ $\rightarrow$ U-Net decoder $\rightarrow$ 3-class map
 \end{minipage}}
-\caption{The three models. All use ResNet-18 encoders, the same U-Net decoder and head, and modality dropout during training.}
+\caption{The three models. All use ResNet-18 encoders, the same U-Net decoder and head, and modality dropout during training; availability flags are passed with the inputs. The ungated ablation replaces the learned weights $w^\ell_m$ by an equal-weight mean over the available modalities.}
 \label{fig:arch}
 \end{figure}
 
@@ -95,6 +129,8 @@ These are simulations at a single severity each. For the clouds I also evaluated
 
 \paragraph{Calibration and error detection.} On a random sample of 2 million labelled pixels per domain and method, spread evenly over all 1,000 chips, I computed top-label expected calibration error (ECE, 15 bins) \citep{naeini2015ece}, negative log-likelihood (NLL), the AUROC of entropy for separating wrong from correct pixels, and the area under the risk--coverage curve (AURC) \citep{geifman2017selective}. Top-label ECE is dominated by easy background pixels; flood-specific calibration was not computed.
 
-\paragraph{Chip-level failure detection.} Among chips whose flood class covers more than 2\% of labelled pixels, a chip is \emph{failed} if its flood IoU is below a threshold (0.3 in the main text; 0.1, 0.2 and 0.5 in \cref{app:extra}). I measured the AUROC of mean chip entropy for identifying failed chips, and the Spearman correlation of mean chip entropy with chip flood IoU. This tests one aggregate score (mean entropy) and does not cover other chip-level scores.
+\paragraph{Chip-level failure detection.} Among chips whose flood class covers more than 2\% of labelled pixels, a chip is \emph{failed} if its flood IoU is below a threshold (0.3 in the main text; 0.1, 0.2 and 0.5 in \cref{app:extra}). I measured the AUROC of mean chip entropy for identifying failed chips, and the Spearman correlation of mean chip entropy with chip flood IoU. The main analysis tests one aggregate score (mean entropy). As a check, I also scored chips by the disagreement of the three seeds about the predicted flood area and by the predicted flood share, both available from the per-chip counts.
 
-\paragraph{Statistics.} I used two resampling schemes. The \emph{tile bootstrap} \citep{efron1993bootstrap} resamples tiles with replacement (2,000 resamples); its intervals describe sampling variation conditional on the activations observed. The \emph{hierarchical bootstrap} first resamples activations, then tiles within each drawn activation (1,000 resamples); its intervals approximate variation across events like these. With five Vietnamese activations the hierarchical intervals are wide and themselves imprecise, and they should not be read as uncertainty for Vietnamese floods in general. Differences between models are paired, scored on the same resampled units. Paired comparisons in \cref{tab:gain} carry two-sided bootstrap $p$-values with a Holm correction over all comparisons in the table; I call a difference significant when its Holm-adjusted $p$ is below 0.05.
+\paragraph{Statistics.} I used two resampling schemes. The \emph{tile bootstrap} \citep{efron1993bootstrap} resamples tiles with replacement (2,000 resamples); its intervals describe sampling variation conditional on the activations observed. The \emph{hierarchical bootstrap} first resamples activations, then tiles within each drawn activation (1,000 resamples); its intervals approximate variation across events like these. With five Vietnamese activations the hierarchical intervals are wide and themselves imprecise, and they should not be read as uncertainty for Vietnamese floods in general. Differences between models are paired, scored on the same resampled units. Paired comparisons in \cref{tab:gain} carry two-sided bootstrap $p$-values with a Holm correction over all comparisons in the table; I call a difference significant when its Holm-adjusted $p$ is below 0.05. The intervals use the resample counts above. The $p$-values were recomputed with 10,000 resamples under the same schemes as $p = 2\,(\min(k_{\le 0}, k_{\ge 0}) + 1)/(B + 1)$, where $k_{\le 0}$ and $k_{\ge 0}$ count resampled differences on each side of zero; this avoids $p = 0$ and leaves enough resolution for the Holm thresholds (smallest attainable $p$ 0.0002). Throughout, significance refers to this Holm-adjusted $p$: for \cref{tab:gain} it comes from the tile bootstrap, with the hierarchical interval marked separately; for the within-model and ablation tables it comes from the hierarchical bootstrap.
+
+\paragraph{Event-level checks for Vietnam.} A bootstrap over five activations has little information: when all five event-level differences share a sign, every resample does too, and the bootstrap $p$ is as small as it can be. I therefore also report, for the main Vietnamese contrasts, the difference within each activation and an exact two-sided sign-flip test over the five activation-level differences (all 32 sign patterns). Its smallest attainable value is $2/32 = 0.0625$, so no Vietnamese contrast can be significant at the 0.05 level at the event level; the test shows how consistent a difference is across events, not whether it generalises. I also report the nine differences between one seed of each model, as a check that conclusions do not depend on a seed, and the main results with EMSR848 removed.

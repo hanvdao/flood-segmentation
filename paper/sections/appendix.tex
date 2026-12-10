@@ -31,6 +31,29 @@
 \input{tables/flood_errors}
 \end{table}
 
+\begin{table}[!htbp]
+\centering
+\caption{Vietnam: paired differences in pooled flood IoU (single networks, mean over three seeds) within each activation, the number of activations with a positive difference, and the exact two-sided sign-flip $p$ over the five activations. With five events the smallest attainable $p$ is 0.0625. Pooled: the difference over all Vietnamese chips, as in \cref{tab:gain,tab:ablation}.}
+\label{tab:vn_event_contrasts}
+\resizebox{\linewidth}{!}{\input{tables/vn_event_contrasts}}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{Vietnamese flood IoU of the ensembles (baseline: global threshold) with all five activations, without EMSR848 and without EMSR754. Pooled: over all chips of the remaining activations; Mean: mean of per-activation IoU.}
+\label{tab:vn_without}
+\small
+\input{tables/vn_without}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{Vietnam without EMSR848: paired differences in pooled flood IoU between single networks (mean over three seeds), with 95\% tile-bootstrap intervals (10,000 resamples) over the remaining four activations.}
+\label{tab:vn_no848}
+\small
+\input{tables/vn_no848_contrasts}
+\end{table}
+
 \begin{figure}[!htbp]
 \centering
 \includegraphics[width=\linewidth]{main_iou.png}
@@ -85,7 +108,7 @@
 \section{Reproducibility}
 \label{app:repro}
 
-\paragraph{Pipeline.} \path{scripts/prep_chips.py} cuts the training chips in CPU-only Kaggle sessions; \path{floodseg/train.py} trains one run from \path{configs/geoid_full.yaml}; \path{scripts/run_queue.py} runs jobs on both GPUs of a Kaggle session; \path{floodseg/evaluate.py} writes per-seed, per-method and per-condition results and per-chip pixel counts; \path{scripts/summarize_results.py} computes tile-bootstrap intervals, paired differences, per-activation and chip-level tables; \path{paper/scripts/event_level.py} computes event-level IoU, hierarchical bootstrap intervals, Holm-adjusted tests and chip-failure sensitivity; \path{paper/scripts/ablation_level.py} computes the ablation contrasts and the cloud-severity table; \path{paper/scripts/conformal_resplit.py} recomputes conformal coverage from probability histograms under other calibration splits; \path{paper/scripts/model_size.py} counts parameters and operations; and \path{paper/scripts/make_tables.py} writes every \LaTeX{} table in this paper.
+\paragraph{Pipeline.} \path{scripts/prep_chips.py} cuts the training chips in CPU-only Kaggle sessions; \path{floodseg/train.py} trains one run from \path{configs/geoid_full.yaml}; \path{scripts/run_queue.py} runs jobs on both GPUs of a Kaggle session; \path{floodseg/evaluate.py} writes per-seed, per-method and per-condition results and per-chip pixel counts; \path{scripts/summarize_results.py} computes tile-bootstrap intervals, paired differences, per-activation and chip-level tables; \path{paper/scripts/event_level.py} computes event-level IoU, hierarchical bootstrap intervals, Holm-adjusted tests and chip-failure sensitivity; \path{paper/scripts/ablation_level.py} computes the ablation contrasts and the cloud-severity table; \path{paper/scripts/conformal_resplit.py} recomputes conformal coverage from probability histograms under other calibration splits; \path{paper/scripts/model_size.py} counts parameters and operations; \path{paper/scripts/significance.py} recomputes bootstrap $p$-values with 10,000 resamples and produces the event-level, seed-pair, EMSR848 and chip-score checks; \path{paper/scripts/make_teaser.py} draws \cref{fig:teaser}; and \path{paper/scripts/make_tables.py} writes every \LaTeX{} table in this paper.
 
 \paragraph{Data.} GEOID-Flood, Hugging Face dataset \path{links-ads/geoid-flood}, revision tag \texttt{v1.1}. Vietnamese tiles: catalogue country field, 383 tiles in activations EMSR399, EMSR450, EMSR754, EMSR844 and EMSR848.
 
