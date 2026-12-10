@@ -19,3 +19,12 @@ Caveat for dataset/dataset_summary.csv: the evaluation session could attach only
 (Kaggle allows one dataset per notebook), so its train/val rows (7,187 / 1,038 chips) describe that half.
 Training itself used all chips: about 14,370 train chips from 7,191 tiles and about 2,010 val chips from 1,006 tiles.
 EMSR399 in vietnam_events.csv has only 4 tiles, so its interval is not reliable.
+
+## Pixel-metric rerun (Dec 10)
+
+The first evaluation drew its pixel sample (ECE, NLL, AUROC, AURC, selective IoU, conformal coverage) only
+from the first 800 of 1,000 chips per domain. `docs/results_pix/<model>/results.csv` is a re-evaluation of
+the three main models on clean and s2_clouds inputs with the fixed sampler (Kaggle floodseg-ablations V6,
+MODE pix_eval). `paper/scripts/apply_pixel_rerun.py` copies those pixel columns into
+`<model>/results.csv` (original kept as `results_v7.csv`); IoU columns are unchanged. Pixel metrics of
+the other shifts still come from the first evaluation and are not used in the paper.
