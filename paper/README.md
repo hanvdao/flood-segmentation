@@ -36,7 +36,6 @@ scripts/make_tables.py  regenerates tables/*.tex from docs/results_full/*.csv
 
 ## Still to do by hand
 
-* Institution, advisor and acknowledgements (marked `\todo`).
 * Venue of Hertel et al. (2023) (listed as a preprint).
 * Related work: the TGIS Hanoi flood paper (doi:10.1111/tgis.70342) could not be opened and is a `\todo`.
 * GEOID-Flood v1.1 commit hash (only the revision tag is recorded).
