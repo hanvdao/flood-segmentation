@@ -1,0 +1,24 @@
+\begin{tabular}{lccccccc}
+\toprule
+Model & Clean & 10\% & 20\% & 40\% & 60\% & 80\% & 40\%, masked \\
+\midrule
+\multicolumn{8}{l}{\emph{ID test}} \\
+\quad Early fusion & 0.526 & 0.494 & 0.462 & 0.396 & 0.334 & 0.269 & 0.400 \\
+\quad Early, ResNet-101 & 0.537 & 0.501 & 0.467 & 0.400 & 0.338 & 0.268 & 0.421 \\
+\quad Early, no dropout & 0.526 & 0.491 & 0.464 & 0.417 & 0.377 & 0.341 & 0.391 \\
+\quad Gated mid fusion & 0.544 & 0.526 & 0.500 & 0.447 & 0.399 & 0.354 & 0.439 \\
+\quad Ungated mid fusion & 0.540 & 0.515 & 0.487 & 0.433 & 0.384 & 0.340 & 0.488 \\
+\multicolumn{8}{l}{\emph{Held-out 2026}} \\
+\quad Early fusion & 0.615 & 0.611 & 0.603 & 0.580 & 0.548 & 0.495 & 0.602 \\
+\quad Early, ResNet-101 & 0.598 & 0.593 & 0.586 & 0.564 & 0.532 & 0.475 & 0.588 \\
+\quad Early, no dropout & 0.614 & 0.612 & 0.606 & 0.594 & 0.577 & 0.551 & 0.600 \\
+\quad Gated mid fusion & 0.621 & 0.616 & 0.612 & 0.602 & 0.591 & 0.579 & 0.615 \\
+\quad Ungated mid fusion & 0.626 & 0.618 & 0.611 & 0.592 & 0.574 & 0.555 & 0.630 \\
+\multicolumn{8}{l}{\emph{Vietnam}} \\
+\quad Early fusion & 0.544 & 0.519 & 0.488 & 0.422 & 0.350 & 0.265 & 0.443 \\
+\quad Early, ResNet-101 & 0.559 & 0.527 & 0.492 & 0.417 & 0.333 & 0.241 & 0.461 \\
+\quad Early, no dropout & 0.582 & 0.551 & 0.520 & 0.462 & 0.402 & 0.341 & 0.452 \\
+\quad Gated mid fusion & 0.550 & 0.533 & 0.510 & 0.460 & 0.414 & 0.371 & 0.475 \\
+\quad Ungated mid fusion & 0.568 & 0.543 & 0.515 & 0.460 & 0.409 & 0.363 & 0.537 \\
+\bottomrule
+\end{tabular}

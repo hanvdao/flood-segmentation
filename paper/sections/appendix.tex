@@ -1,0 +1,115 @@
+\section{Additional results}
+\label{app:extra}
+
+\begin{table}[!htbp]
+\centering
+\caption{Pooled flood IoU of the ensembles under each input condition on the held-out 2026 events (companion to \cref{tab:robust}).}
+\label{tab:robust_full}
+\small
+\input{tables/robustness_heldout}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{Change in pooled flood IoU within each model (single networks, mean over seeds) when an input is degraded, relative to clean inputs. Brackets: 95\% hierarchical bootstrap intervals. Bold: Holm-adjusted $p<0.05$ over all rows. DEM noise and S2 degradations do not apply to SAR-only.}
+\label{tab:within}
+\resizebox{\linewidth}{!}{\input{tables/within_model}}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{Sensitivity of chip-level failure detection to the failure threshold (ensembles, clean inputs). $\rho$: Spearman correlation between mean chip entropy and chip flood IoU among flood chips. Other columns: AUROC of mean entropy for chips below the IoU threshold (share of flood chips below it).}
+\label{tab:chip_sens}
+\resizebox{\linewidth}{!}{\input{tables/chip_failure_sens}}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{Flood precision and recall per Vietnamese activation (ensembles, clean inputs), and the share of flood errors that are misses (false negatives) rather than false alarms.}
+\label{tab:flood_errors}
+\small
+\input{tables/flood_errors}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{Vietnam: paired differences in pooled flood IoU (single networks, mean over three seeds) within each activation, the number of activations with a positive difference, and the exact two-sided sign-flip $p$ over the five activations. With five events the smallest attainable $p$ is 0.0625. Pooled: the difference over all Vietnamese chips, as in \cref{tab:gain,tab:ablation}.}
+\label{tab:vn_event_contrasts}
+\resizebox{\linewidth}{!}{\input{tables/vn_event_contrasts}}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{Vietnamese flood IoU of the ensembles (baseline: global threshold) with all five activations, without EMSR848 and without EMSR754. Pooled: over all chips of the remaining activations; Mean: mean of per-activation IoU.}
+\label{tab:vn_without}
+\small
+\input{tables/vn_without}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{Vietnam without EMSR848: paired differences in pooled flood IoU between single networks (mean over three seeds), with 95\% tile-bootstrap intervals (10,000 resamples) over the remaining four activations.}
+\label{tab:vn_no848}
+\small
+\input{tables/vn_no848_contrasts}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{main_iou.png}
+\caption{Pooled flood IoU with clean inputs per domain, with 95\% tile-bootstrap intervals (same data as \cref{tab:main}).}
+\label{fig:main_iou}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{uncertainty_methods.png}
+\caption{Mid fusion with clean inputs: ECE, AUROC of entropy for wrong pixels, and flood IoU on the 90\% lowest-entropy pixels, per uncertainty method and domain.}
+\label{fig:unc_methods}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{training_curves.png}
+\caption{Training loss and validation flood IoU for all nine runs. The checkpoint with the best validation flood IoU was kept.}
+\label{fig:training}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{pred_test_id.jpg}
+\caption{Predictions on the ID test domain (layout as in \cref{fig:pred_vn}).}
+\label{fig:pred_id}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{pred_heldout.jpg}
+\caption{Predictions on the held-out 2026 events (layout as in \cref{fig:pred_vn}).}
+\label{fig:pred_heldout}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.75\linewidth]{data_test_id.jpg}
+\caption{Examples from the ID test domain (layout as in \cref{fig:data_vn}).}
+\label{fig:data_id}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\caption{Pooled flood IoU on clean inputs of every model, single networks: mean $\pm$ standard deviation over three seeds (from \texttt{docs/results\_abl/summary/ablation\_iou.csv}).}
+\label{tab:ablation_iou}
+\small
+\input{tables/ablation_iou}
+\end{table}
+
+\FloatBarrier
+\section{Data and evaluation details}
+\label{app:repro}
+
+\paragraph{Data.} GEOID-Flood, Hugging Face dataset \path{links-ads/geoid-flood}, revision tag \texttt{v1.1}. Vietnamese tiles: catalogue country field, 383 tiles in activations EMSR399, EMSR450, EMSR754, EMSR844 and EMSR848.
+
+\paragraph{Evaluation settings.} 1,000 chips per domain on a non-overlapping 256\,px grid; 1,000 validation chips for temperature, conformal and threshold fits (also used for checkpoint selection); 10 MC dropout passes; $\alpha=0.1$; 15 ECE bins; 2 million pixels per domain, sampled evenly across all chips, for pixel metrics; 500-bin probability histograms over all pixels for \cref{tab:conformal_resplit}; 2,000 tile-bootstrap and 1,000 hierarchical-bootstrap resamples.
+
+\paragraph{Licences.} GEOID-Flood is distributed under CC BY 4.0 and contains modified Copernicus Sentinel data and Copernicus Emergency Management Service products.

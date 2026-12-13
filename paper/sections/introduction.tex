@@ -1,0 +1,37 @@
+\section{Introduction}
+\label{sec:intro}
+
+Vietnam is among the countries most exposed to riverine and coastal flooding. Typhoons and monsoon rains affect its steep central catchments and its two large deltas almost every year. In September 2024 Typhoon Yagi caused widespread flooding in the north, and in October and November 2025 heavy rainfall flooded northern and central provinces; in each case the Copernicus Emergency Management Service (CEMS) produced rapid flood maps. Such maps are used for relief and damage assessment, so their users need to know both how accurate they are and where they are likely to be wrong.
+
+Sentinel-1 synthetic aperture radar (SAR) is the main input for rapid flood mapping because it images the ground through cloud. Calm open water reflects the radar signal away from the sensor and appears dark, so a threshold on backscatter already gives a usable water mask \citep{otsu1979,tran2022otsu}. Deep segmentation models trained on labelled flood events learn context that thresholds cannot use and now perform substantially better \citep{bonafilia2020sen1floods11,montello2022mmflood,bountos2024kurosiwo}. Recent benchmarks add optical imagery and elevation to SAR; GEOID-Flood \citep{chiriaco2026geoid} pairs Sentinel-1 images from before and after each event with a pre-event Sentinel-2 image and the Copernicus DEM for 219 CEMS activations.
+
+Several strands of work bear on whether such models can be trusted in Vietnam. Studies of SAR--optical fusion have examined how models handle missing or incomplete optical inputs \citep{portales2025understanding,lee2026smagnet}, and cross-dataset evaluations have shown that accuracy on one benchmark does not reliably transfer to another \citep{portales2025understanding,tulbure2025terramind}. Work on uncertainty has measured calibration of SAR flood models \citep{banerjee2026explainable} and applied conformal methods to flood segmentation, including under event shift \citep{konidakis2025conformal,nisfer2026crc}. Vietnamese flood-mapping studies have mostly trained and tested within one region with one modality \citep{tran2022otsu,lam2023mekong,quang2025asnaro}. These strands have largely been studied separately. I am not aware of a study that evaluates their intersection on a country-held-out, multi-event Vietnam test, and asks whether pixel-level uncertainty identifies the areas where a model fails.
+
+This paper reports such an evaluation. I trained SAR-only, early-fusion and gated mid-fusion models on GEOID-Flood with every Vietnamese tile excluded, and evaluated them on three domains: unseen events from the training period, events from early 2026 held out by the benchmark, and five Vietnamese CEMS activations from 2019 to 2025. Following \citet{ovadia2019trust}, I measured accuracy and the quality of predictive uncertainty in each domain, and applied eight controlled degradations of the inputs to separate the effect of input quality from the effect of location. The models themselves are standard; the contribution is the evaluation protocol and what it shows.
+
+\paragraph{Research questions.}
+\begin{enumerate}
+  \item[\textbf{RQ1}] Does adding Sentinel-2 and elevation to Sentinel-1 improve flood segmentation in distribution and on Vietnamese events, and does the fusion design matter?
+  \item[\textbf{RQ2}] How do the models behave when a modality is missing or degraded?
+  \item[\textbf{RQ3}] Do common uncertainty estimates remain calibrated, and do they identify failures, when the test data come from Vietnam?
+\end{enumerate}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{teaser_vietnam.png}
+\caption{Flood IoU on the five Vietnamese activations (ensembles; baseline: global threshold, shown where it was evaluated) under clean and degraded inputs, with 95\% tile-bootstrap intervals. Fusion keeps its accuracy without the pre-event SAR image, where SAR-only collapses, but falls below SAR-only when unflagged synthetic clouds cover the optical image.}
+\label{fig:teaser}
+\end{figure}
+
+\paragraph{Contributions.} The models are standard; the contribution is a set of findings from a controlled audit (\cref{fig:teaser}), and the protocol that produced them.
+\begin{itemize}
+  \item \textbf{Missing inputs.} Fusion models kept their accuracy when the pre-event SAR image was withheld, while SAR-only lost up to 0.24 IoU in Vietnam, and ablations show that this tolerance comes from training with modality dropout rather than from fusion as such.
+  \item \textbf{Corrupted inputs.} Unflagged synthetic clouds on the optical image pushed both fusion models below SAR-only. Models trained without modality dropout lost less, so the same training choice helps with flagged and hurts with unflagged degradation; mid fusion's smaller loss is not explained by its gates or its size.
+  \item \textbf{Uncertainty at the scale of use.} Pixel-level calibration stayed good in Vietnam, but empirical conformal coverage fell, only 0.32--0.57 of Vietnamese flood pixels had the flood class in their conformal set, and failed chips had \emph{lower} mean entropy than successful ones.
+  \item \textbf{Event-level reporting.} Results per activation, with event-level sign tests and an analysis without the dominant event, show which Vietnamese conclusions hold across events and how much the pooled score depends on one flood.
+  \item An evaluation protocol that holds out all Vietnamese tiles of GEOID-Flood (five activations) from model development and reports results per activation, with activation-level as well as tile-level resampling.
+  \item A comparison of SAR-only, early-fusion and gated mid-fusion U-Nets trained on the same data with three seeds each, against an Otsu-inspired thresholding baseline, under eight controlled input degradations, with ablations that separate the effects of gating, model capacity and modality dropout.
+  \item An analysis of five uncertainty methods under this shift, which contrasts pixel-level calibration and error ranking with empirical conformal coverage and with chip-level failure detection.
+\end{itemize}
+
+\Cref{sec:related} reviews related work, \cref{sec:data} describes the data and the Vietnam split, \cref{sec:methods} the models and evaluation, \cref{sec:results} the results, and \cref{sec:discussion} alternative explanations and limitations.

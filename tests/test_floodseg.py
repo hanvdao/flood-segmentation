@@ -131,6 +131,34 @@ def test_train_and_evaluate_end_to_end(geoid_root, tmp_path):
     assert set(df["method"]) == {"otsu_global", "otsu_chip"} and df["iou_flood"].notna().all()
 
 
+def test_ablations_and_histograms(geoid_root, tmp_path):
+    """Ungated mid fusion and no-modality-dropout train; cloud severities and probability histograms evaluate."""
+    import numpy as np
+    import pandas as pd
+
+    from floodseg import evaluate, train
+
+    root = str(geoid_root)
+    sets = [f"data.train=[{{name: geoid, root: {root}, split: train}}]",
+            f"data.val=[{{name: geoid, root: {root}, split: val}}]",
+            f"data.eval=[{{name: geoid, root: {root}, split: test, domain: synth_test}}]",
+            f"out_dir={tmp_path}/runs", "model.fusion=mid", "model.gate=false", "train.modality_dropout=0"]
+    runs = [train.main(["--config", "configs/smoke.yaml", "--seed", str(s), "--set", f"run_name=ug", *sets])
+            for s in (0, 1)]
+    out = tmp_path / "res"
+    evaluate.main(["--config", "configs/smoke.yaml", "--ckpt", *[str(r / "best.pt") for r in runs], "--out", str(out),
+                   "--methods", "ensemble", "--batch-size", "2", "--num-workers", "0", "--max-batches", "2", "--hist",
+                   "--shifts", "clean", "s2_clouds@0.8", "s2_clouds_masked@0.4", "--set", *sets])
+    df = pd.read_csv(out / "results.csv")
+    assert set(df["shift"]) == {"clean", "s2_clouds@0.8", "s2_clouds_masked@0.4"}
+    for dom in ("val", "synth_test"):
+        z = np.load(out / f"hists_{dom}.npz")
+        h = z["ensemble_hist"]
+        assert h.shape[1:] == (6, evaluate.HIST_BINS) and len(z["ensemble_chip"]) == len(h)
+        # every labelled pixel appears once among the true-class rows and once per class row
+        assert (h[:, :3].sum((1, 2)) == h[:, 3].sum(1)).all() and (h[:, 3].sum(1) == h[:, 5].sum(1)).all()
+
+
 def test_chip_shards_match_tiles(geoid_root, tmp_path):
     from floodseg.data.chips import GEOIDChips, write_shard
 
@@ -155,3 +183,21 @@ def test_subsample_spreads_events(geoid_root):
 
     ds = subsample(GEOIDFlood(geoid_root, "all", train=False), 4, grid=128)
     assert 0 < len(ds) <= 4 and all(k[0][1] % 128 == 0 and k[0][2] % 128 == 0 for k in ds.samples)
+
+
+def test_pixel_sample_covers_all_batches():
+    """The pixel subsample for ECE/AUROC/conformal must include the last batches (regression: a fixed
+    per-batch quota filled the buffer after ~100 batches and silently dropped the remaining chips)."""
+    import torch
+    from floodseg import evaluate as ev
+    from floodseg.uncertainty import PixelAccumulator
+    n_batches, budget = 50, 1000
+    acc = PixelAccumulator(3, max_pixels=budget, per_batch=budget // n_batches)
+    for i in range(n_batches):
+        p = torch.full((1, 3, 8, 8), 1 / 3)
+        sc = {"mean": p, "entropy": torch.full((1, 8, 8), float(i)), "mi": torch.zeros(1, 8, 8),
+              "maxprob": torch.zeros(1, 8, 8)}
+        acc.add(sc, torch.zeros(1, 8, 8, dtype=torch.long))
+    seen = set(float(x) for x in np.concatenate(acc.buf["entropy"]))
+    assert seen == set(float(i) for i in range(n_batches))
+    assert ev.PIXEL_BUDGET >= 1_000_000

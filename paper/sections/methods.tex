@@ -1,0 +1,136 @@
+\section{Methods}
+\label{sec:methods}
+
+\subsection{Task}
+
+Given co-registered inputs $x = (x^{\text{S1post}}, x^{\text{S1pre}}, x^{\text{S2pre}}, x^{\text{DEM}})$ for a 256$\times$256 chip, some of which may be missing, a model predicts for every pixel a probability vector $p(y \mid x)$ over background, permanent water and flood. The flood class is the target; separating new flood water from water that is always present is what makes the task harder than water detection.
+
+\subsection{Models}
+
+All learned models are U-Nets \citep{ronneberger2015unet} with ResNet-18 encoders \citep{he2016resnet} initialised from ImageNet weights \citep{iakubovskii2019smp}, the same five-stage decoder (256, 128, 64, 32 and 16 channels), spatial dropout ($p=0.2$) before a 1$\times$1 classification head, and the same training recipe. They differ in inputs and fusion (\cref{fig:arch}).
+
+\begin{itemize}
+  \item \textbf{SAR-only.} One encoder on Sentinel-1 before and after the event (VV and VH, four channels) plus two availability flags.
+  \item \textbf{Early fusion.} One encoder on 17 channels (four SAR, ten optical, three DEM) plus four availability flags.
+  \item \textbf{Gated mid fusion.} One ResNet-18 encoder per modality. At each encoder level $\ell$, a 1$\times$1 convolution scores the features $f^{\ell}_m$ of each modality, scores of missing modalities are set to $-10^4$, and a per-pixel softmax over modalities gives weights $w^{\ell}_m$. The fused feature $\phi\big(\sum_m w^{\ell}_m f^{\ell}_m\big)$, with $\phi$ a 1$\times$1 convolution, batch normalisation and ReLU, is passed to the shared decoder. This design follows the family of gated and masked fusion networks for incomplete inputs \citep{lee2026smagnet,portales2025understanding}.
+\end{itemize}
+
+The models differ in capacity as well as in fusion (\cref{tab:size}). Mid fusion has four encoders and about 3.4 times the parameters and twice the computation of the other two. Any difference between mid and early fusion can therefore come from the gates, from the separate encoders, or from the extra capacity. The ablations in \cref{sec:ablation_methods} separate these three factors.
+
+\begin{table}[!htbp]
+\centering
+\caption{Model size, counted analytically from the architecture (\texttt{paper/scripts/model\_size.py}). MACs: multiply--accumulate operations for one 256$\times$256 chip.}
+\label{tab:size}
+\small
+\begin{tabular}{lrr}
+\toprule
+Model & Parameters (M) & MACs (G) \\
+\midrule
+SAR-only & 14.3 & 5.6 \\
+Early fusion & 14.4 & 6.3 \\
+Gated mid fusion & 48.2 & 12.9 \\
+\midrule
+\multicolumn{3}{l}{\emph{Ablations}} \\
+Ungated mid fusion & 48.2 & 12.9 \\
+Early fusion, ResNet-101 encoder & 51.6 & 16.4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[font=\footnotesize, >=stealth,
+  inp/.style={draw, rounded corners=2pt, fill=gray!10, minimum height=5mm, minimum width=15mm, align=center},
+  enc/.style={draw, rounded corners=2pt, fill=blue!8, minimum height=5mm, minimum width=14mm, align=center},
+  fus/.style={draw, rounded corners=2pt, fill=teal!12, minimum height=24mm, minimum width=17mm, align=center},
+  dec/.style={draw, rounded corners=2pt, fill=orange!12, minimum height=5mm, minimum width=17mm, align=center}]
+  % SAR-only
+  \node[anchor=west] at (-1.2,4.6) {\textbf{SAR-only}};
+  \node[inp] (a1) at (0.6,4.0) {S1 post, S1 pre};
+  \node[enc] (a2) at (3.1,4.0) {ResNet-18};
+  \node[dec] (a3) at (5.6,4.0) {U-Net decoder};
+  \node[inp] (a4) at (8.2,4.0) {3-class map};
+  \draw[->] (a1) -- (a2); \draw[->] (a2) -- (a3); \draw[->] (a3) -- (a4);
+  % Early fusion
+  \node[anchor=west] at (-1.2,3.1) {\textbf{Early fusion}};
+  \node[inp] (b1) at (0.6,2.5) {all inputs\\[-1pt](21 channels)};
+  \node[enc] (b2) at (3.1,2.5) {ResNet-18};
+  \node[dec] (b3) at (5.6,2.5) {U-Net decoder};
+  \node[inp] (b4) at (8.2,2.5) {3-class map};
+  \draw[->] (b1) -- (b2); \draw[->] (b2) -- (b3); \draw[->] (b3) -- (b4);
+  % Mid fusion
+  \node[anchor=west] at (-1.2,1.55) {\textbf{Mid fusion}};
+  \foreach \y/\n/\l in {0.95/c1/S1 post, 0.25/c2/S1 pre, -0.45/c3/S2 pre, -1.15/c4/DEM} {
+    \node[inp] (\n) at (0.6,\y) {\l};
+    \node[enc] (e\n) at (3.1,\y) {ResNet-18};
+    \draw[->] (\n) -- (e\n);
+  }
+  \node[fus] (g) at (5.4,-0.1) {gated sum\\per level\\[2pt]$\sum_m w^\ell_m f^\ell_m$\\[2pt]masked by\\availability};
+  \foreach \n in {c1,c2,c3,c4} { \draw[->] (e\n.east) -- (g.west |- e\n.east); }
+  \node[dec] (d) at (7.6,-0.1) {U-Net\\decoder};
+  \node[inp] (o) at (9.4,-0.1) {3-class\\map};
+  \draw[->] (g) -- (d); \draw[->] (d) -- (o);
+\end{tikzpicture}
+
+\vspace{4pt}
+\small
+\setlength{\fboxsep}{6pt}
+\fbox{\begin{minipage}{0.95\linewidth}
+\textbf{SAR-only:} [S1 post, S1 pre, flags] $\rightarrow$ ResNet-18 $\rightarrow$ U-Net decoder $\rightarrow$ 3-class map\\[4pt]
+\textbf{Early fusion:} [S1 post, S1 pre, S2 pre, DEM, flags] (21 ch) $\rightarrow$ ResNet-18 $\rightarrow$ U-Net decoder $\rightarrow$ 3-class map\\[4pt]
+\textbf{Mid fusion:} S1 post $\rightarrow$ Enc$_1$;\; S1 pre $\rightarrow$ Enc$_2$;\; S2 pre $\rightarrow$ Enc$_3$;\; DEM $\rightarrow$ Enc$_4$\\
+\hspace*{2em}at each level $\ell$: $w^\ell = \mathrm{softmax}_m\big(\mathrm{conv}_{1\times1}(f^\ell_m)\ \text{masked by availability}\big)$, fused $=\phi(\sum_m w^\ell_m f^\ell_m)$ $\rightarrow$ U-Net decoder $\rightarrow$ 3-class map
+\end{minipage}}
+\caption{The three models. All use ResNet-18 encoders, the same U-Net decoder and head, and modality dropout during training; availability flags are passed with the inputs. The ungated ablation replaces the learned weights $w^\ell_m$ by an equal-weight mean over the available modalities.}
+\label{fig:arch}
+\end{figure}
+
+\paragraph{Training.} All models were trained with modality dropout \citep{neverova2015moddrop}: each modality of each sample was removed with probability 0.25 (zeroed and flagged unavailable), keeping at least one. For the SAR-only model this removes the pre- or post-event image. The loss was class-weighted cross-entropy (weights 1, 1.5 and 3 for background, permanent water and flood) with unlabelled pixels ignored, optimised with AdamW \citep{loshchilov2019adamw} (learning rate $3\times10^{-4}$, weight decay $10^{-2}$) and a one-cycle schedule \citep{smith2019superconvergence}, batch size 16, mixed precision, and random flips and 90$^\circ$ rotations. Each run lasted 25 epochs of 400 steps (about 11 passes over the chips), and the checkpoint with the best validation flood IoU was kept. I trained each model with three seeds, nine runs in total.
+
+\subsection{Ablations}
+\label{sec:ablation_methods}
+
+To separate the factors behind the differences between the three main models, I trained four further models, again with three seeds each and the same data and recipe (twelve runs).
+\begin{itemize}
+  \item \textbf{Ungated mid fusion.} The mid-fusion architecture with the gate scores fixed at zero, so that the fused feature at each level is the plain mean of the available modalities' features. It has the same parameters and computation as gated mid fusion; only the learned per-pixel weighting is removed.
+  \item \textbf{Early fusion with a ResNet-101 encoder.} Early fusion with more parameters and computation than mid fusion (\cref{tab:size}). If mid fusion's advantages came from its size, this model should share them.
+  \item \textbf{No modality dropout.} Early fusion and SAR-only trained with a modality dropout probability of zero, so that every training sample had all inputs.
+\end{itemize}
+The ablations were evaluated on exactly the same 1,000 chips per domain as the main models, with temperatures and conformal thresholds fitted on the same validation chips. I compare each ablation with its reference model by the paired difference in pooled flood IoU of single networks (mean over seeds), with hierarchical-bootstrap intervals and a Holm correction over all 78 contrasts computed (5 contrasts, 3 domains, up to 6 input conditions).
+
+\subsection{Otsu-inspired baseline}
+
+As a non-learned reference I implemented thresholding with change detection in the spirit of \citet{tran2022otsu}. It is not their method: they used VH backscatter and full-scene time series, whereas this baseline uses VV, two dates and 256\,px chips. Pixels with post-event VV below a threshold are water; water after the event that was not water before is flood, water on both dates is permanent water, and without a pre-event image all water is flood. The threshold comes from Otsu's method \citep{otsu1979}, either once on the pooled validation histogram (\emph{global}, $-11.7$\,dB) or per chip, falling back to the global threshold when the chip histogram is not bimodal.
+
+\subsection{Uncertainty methods}
+
+For each model I compared five predictive distributions: the softmax of a single network (averaged over the three seeds); temperature scaling \citep{guo2017calibration} fitted per network on validation NLL; MC dropout \citep{gal2016dropout} with 10 passes of the head dropout (first seed); the deep ensemble \citep{lakshminarayanan2017ensembles} of the three seeds; and the ensemble of temperature-scaled networks. The fitted temperatures were 0.73--0.86 for mid fusion, 0.85--0.89 for SAR-only and 0.90--1.30 for early fusion. The pixel uncertainty score is the predictive entropy.
+
+\paragraph{Conformal sets.} I applied split conformal prediction with the least-ambiguous set-valued classifier \citep{sadinle2019lac}: the score is $1 - p_y(x)$ for the true class; $\hat q$ is its $\lceil (n+1)(1-\alpha) \rceil$-th smallest value with $\alpha = 0.1$; the predicted set is $\{c : p_c(x) \ge 1 - \hat q\}$. Here $n$ is the number of \emph{pixels}: a random sample of up to 2 million labelled pixels from 1,000 validation chips. Two properties of this setup void the usual finite-sample guarantee. First, the validation chips were also used to select checkpoints and fit temperatures, so the calibration data are not independent of model selection. Second, pixels from the same chip are spatially correlated, so they are not exchangeable units \citep{viti2026consign}. I therefore report \emph{empirical marginal coverage}, the share of test pixels whose true class is in the set, together with the mean set size, and do not claim a coverage guarantee.
+
+To ask whether the calibration data or the shift explain the coverage in Vietnam, I recomputed coverage from per-chip histograms of the ensembles' predicted probabilities (500 bins), which include every labelled pixel, under three calibrations: the validation pixels as above; half of the ID-test activations, drawn at random 200 times, which played no part in training or model selection, with the other half as the ID test; and class-conditional (Mondrian) thresholds fitted separately for each true class on the validation pixels \citep{angelopoulos2021gentle}. Thresholds are rounded to a bin edge, which makes the sets slightly larger than exact split conformal sets.
+
+\subsection{Controlled input shifts}
+
+To separate the effect of degraded inputs from the effect of location, I evaluated every domain under nine conditions: clean inputs and eight degradations, following the corruption benchmarks of \citet{hendrycks2019benchmarking} and \citet{ovadia2019trust}.
+\begin{itemize}
+  \item \textbf{No pre-event S1}, \textbf{No S2}, \textbf{No DEM}: one modality removed and flagged unavailable.
+  \item \textbf{SAR inputs only}: S2 and DEM removed.
+  \item \textbf{Clouds on S2}: smooth random blobs covering 40\% of each optical image, set to a bright flat value (three standard deviations above the band mean) in all bands, without flagging them.
+  \item \textbf{Extra S1 speckle}: multiplicative gamma noise with 4 looks on both SAR images.
+  \item \textbf{Misregistration}: S2 and DEM shifted by 3 pixels (30\,m) relative to SAR.
+  \item \textbf{DEM noise}: Gaussian noise on all DEM channels, equivalent to 5\,m on the relative-height channel.
+\end{itemize}
+These are simulations at a single severity each. For the clouds I also evaluated the ensembles at coverages of 10, 20, 60 and 80\%, and at 40\% with the cloudy pixels set to zero, the normalised band mean, instead of a bright value (\emph{masked clouds}). The masked condition mimics an upstream cloud mask that blanks invalid pixels without flagging the modality as missing. Degradations of S2 or the DEM leave the SAR-only model unchanged.
+
+\subsection{Metrics}
+
+\paragraph{Accuracy.} The main metric is flood IoU, $\mathrm{TP}/(\mathrm{TP}+\mathrm{FP}+\mathrm{FN})$ for the flood class. The \emph{pooled} IoU sums pixel counts over all chips of a domain, so large events weigh more. The \emph{event-macro} IoU computes IoU per activation and averages over activations (mean and median), so each event weighs equally. For single networks I report the mean over seeds.
+
+\paragraph{Calibration and error detection.} On a random sample of 2 million labelled pixels per domain and method, spread evenly over all 1,000 chips, I computed top-label expected calibration error (ECE, 15 bins) \citep{naeini2015ece}, negative log-likelihood (NLL), the AUROC of entropy for separating wrong from correct pixels, and the area under the risk--coverage curve (AURC) \citep{geifman2017selective}. Top-label ECE is dominated by easy background pixels; flood-specific calibration was not computed.
+
+\paragraph{Chip-level failure detection.} Among chips whose flood class covers more than 2\% of labelled pixels, a chip is \emph{failed} if its flood IoU is below a threshold (0.3 in the main text; 0.1, 0.2 and 0.5 in \cref{app:extra}). I measured the AUROC of mean chip entropy for identifying failed chips, and the Spearman correlation of mean chip entropy with chip flood IoU. The main analysis tests one aggregate score (mean entropy). As a check, I also scored chips by the disagreement of the three seeds about the predicted flood area and by the predicted flood share, both available from the per-chip counts.
+
+\paragraph{Statistics.} I used two resampling schemes. The \emph{tile bootstrap} \citep{efron1993bootstrap} resamples tiles with replacement (2,000 resamples); its intervals describe sampling variation conditional on the activations observed. The \emph{hierarchical bootstrap} first resamples activations, then tiles within each drawn activation (1,000 resamples); its intervals approximate variation across events like these. With five Vietnamese activations the hierarchical intervals are wide and themselves imprecise, and they should not be read as uncertainty for Vietnamese floods in general. Differences between models are paired, scored on the same resampled units. Paired comparisons in \cref{tab:gain} carry two-sided bootstrap $p$-values with a Holm correction over all comparisons in the table; I call a difference significant when its Holm-adjusted $p$ is below 0.05. The intervals use the resample counts above. The $p$-values were recomputed with 10,000 resamples under the same schemes as $p = 2\,(\min(k_{\le 0}, k_{\ge 0}) + 1)/(B + 1)$, where $k_{\le 0}$ and $k_{\ge 0}$ count resampled differences on each side of zero; this avoids $p = 0$ and leaves enough resolution for the Holm thresholds (smallest attainable $p$ 0.0002). Throughout, significance refers to this Holm-adjusted $p$: for \cref{tab:gain} it comes from the tile bootstrap, with the hierarchical interval marked separately; for the within-model and ablation tables it comes from the hierarchical bootstrap.
+
+\paragraph{Event-level checks for Vietnam.} A bootstrap over five activations has little information: when all five event-level differences share a sign, every resample does too, and the bootstrap $p$ is as small as it can be. I therefore also report, for the main Vietnamese contrasts, the difference within each activation and an exact two-sided sign-flip test over the five activation-level differences (all 32 sign patterns). Its smallest attainable value is $2/32 = 0.0625$, so no Vietnamese contrast can be significant at the 0.05 level at the event level; the test shows how consistent a difference is across events, not whether it generalises. I also report the nine differences between one seed of each model, as a check that conclusions do not depend on a seed, and the main results with EMSR848 removed.
